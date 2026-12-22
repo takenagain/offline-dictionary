@@ -194,19 +194,28 @@ export default class OfflineDictionaryPlugin extends Plugin {
     );
   }
 
-  // The selection in the active editor, or the word under the cursor, from the editor or from the DOM.
+  // The DOM selection first (Live Preview, Source, Reading view and PDF all have one), then the active
+  // editor's selection, then the word under the cursor. The hidden editor of Reading view can hold a stale selection.
   private currentSelection(allowCursorWord = true): { text: string; origin: Origin | null } | null {
+    const dom = this.domSelection();
+    if (dom) return dom;
     const editor = this.app.workspace.activeEditor?.editor;
-    if (editor) {
-      const text = cleanSelection(editor.getSelection());
-      if (text) return { text, origin: this.editorOrigin(editor, text) };
-      if (!allowCursorWord) return null;
-      const cursor = editor.getCursor();
-      const word = wordAt(editor.getLine(cursor.line), cursor.ch);
-      return word ? { text: word, origin: this.editorOrigin(editor, word) } : null;
-    }
+    if (!editor) return null;
+    const text = cleanSelection(editor.getSelection());
+    if (text) return { text, origin: this.editorOrigin(editor, text) };
+    if (!allowCursorWord) return null;
+    const cursor = editor.getCursor();
+    const word = wordAt(editor.getLine(cursor.line), cursor.ch);
+    return word ? { text: word, origin: this.editorOrigin(editor, word) } : null;
+  }
+
+  // A selection outside the dictionary view itself (typing in the search box is not a highlight).
+  private domSelection(): { text: string; origin: Origin | null } | null {
     const sel = activeWindow.getSelection();
-    if (!sel) return null;
+    if (!sel || sel.isCollapsed) return null;
+    const anchor = sel.anchorNode;
+    const el = anchor instanceof Element ? anchor : anchor?.parentElement;
+    if (el?.closest(".od-view")) return null;
     const text = cleanSelection(sel.toString());
     if (!text) return null;
     return { text, origin: originFromDomSelection(this.app, sel, text) };
