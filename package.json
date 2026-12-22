@@ -1,0 +1,31 @@
+{
+  "name": "offline-dictionary",
+  "version": "0.1.0",
+  "description": "Offline dictionaries in the Obsidian right sidebar: highlight a word, see its entry, save words to a personal dictionary.",
+  "main": "main.js",
+  "type": "module",
+  "license": "MIT",
+  "author": "takenagain",
+  "scripts": {
+    "dev": "node esbuild.config.mjs",
+    "build": "tsc --noEmit && node esbuild.config.mjs production",
+    "lint": "eslint .",
+    "test": "vitest run",
+    "sample-packs": "node scripts/make-sample-pack.mjs /tmp/od-packs"
+  },
+  "dependencies": {
+    "fflate": "^0.8.4"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.39.0",
+    "@types/node": "^24.0.0",
+    "esbuild": "^0.28.2",
+    "eslint": "^9.39.5",
+    "eslint-plugin-obsidianmd": "^0.6.0",
+    "globals": "^16.0.0",
+    "obsidian": "^1.16.0",
+    "typescript": "~5.9.3",
+    "typescript-eslint": "^8.46.0",
+    "vitest": "^4.1.12"
+  }
+}
