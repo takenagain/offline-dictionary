@@ -1,0 +1,71 @@
+# Offline Dictionary
+
+An Obsidian plugin that shows dictionary entries in the right sidebar. Highlight a word or phrase in a note, or search for one, and its definitions, synonyms and examples appear. Several dictionaries can be installed at once, in several languages. Words can be saved to a personal dictionary note.
+
+Once a dictionary is installed, lookups work offline. The plugin works on desktop and iPad (no Node or Electron APIs).
+
+## Using it
+
+- **Open the view:** click the book icon in the ribbon, or run the command **Open dictionary**. The view opens in the right sidebar.
+- **Look up a highlight:** with the view open, select one to six words on one line (up to 80 characters). After a short pause the entry appears. This works in Live Preview, Source mode and Reading view. It is on by default; turn it off with **Look up highlighted text** in the settings.
+- **Look up a selection or a word:** run **Look up selection**. With no selection, it looks up the word under the cursor. The editor right-click menu also has `Look up "…"`.
+- **Search:** type in the search field at the top of the view. Suggestions appear as you type. Use the arrow keys and Enter to pick one, or Escape to close the list. A space and a hyphen are interchangeable while typing (`self loathing` finds `self-loathing`).
+- **Read an entry:** each enabled dictionary gets its own section, headed by its name, with numbered senses, labels, examples, and clickable synonym and antonym chips. Long sense lists show five senses and a "Show all" button. Each section ends with its attribution and licence.
+- **Inflected forms:** a form such as `ran` shows `ran: form of run` followed by the entry for `run`.
+- **Nothing found:** a phrase offers each of its words as a lookup. A single word offers nearby entries from a prefix search.
+- **History:** the back and forward arrows step through the words you looked up.
+- **Save a word:** tap the star in the header. A word saved from a highlight keeps the sentence it came from and a link to its note. A word saved from search has no quote. Tap the star again to remove it. **Save selection to personal dictionary** does the same from a command.
+- **Saved tab:** lists your saved words with their first definition. Filter by word or definition, sort newest first or A to Z, tap a word to look it up, or use the bin icon to remove it.
+
+## Dictionaries and the settings
+
+Open **Settings → Offline Dictionary**.
+
+- **Dictionaries:** every installed dictionary, in lookup order. Use the toggle to enable or disable one, the arrows to reorder, **Update** when the catalogue has a newer version, and **Remove**.
+- **Available dictionaries:** the list from the catalogue, grouped by language, with **Install**. Progress and errors show on each row.
+- **Check for updates:** downloads the catalogue file (see *Network use*).
+- **Catalogue URL:** where the catalogue file is. The default is `https://github.com/takenagain/offline-dictionary/releases/download/dictionaries/catalog.json`.
+- **Check for updates weekly:** off by default. When on, the catalogue is downloaded at most once a week, when Obsidian starts.
+- **Install from file:** installs a dictionary `.zip` that you downloaded yourself.
+- **Look up highlighted text** and **Personal dictionary file** (default `Personal dictionary.md` in the vault root).
+
+Installing a dictionary replaces an older copy of the same dictionary. The new version is checked against the catalogue's SHA-256 checksum before anything is written, and the manifest must be valid. The files are written in one order: blocks first, then the manifest. A dictionary whose blocks are missing or damaged (for example while sync is still copying them) shows "Still syncing or incomplete" in its own section. The other dictionaries keep working.
+
+## Network use
+
+The plugin makes network requests only in these cases:
+
+1. You press **Check for updates**, or the weekly check runs (only if you turned it on). The plugin downloads the catalogue file from the catalogue URL.
+2. You press **Install** or **Update**. The plugin downloads that dictionary's `.zip` from the URL listed in the catalogue.
+
+Nothing else is sent. There is no telemetry, and lookups never use the network. The catalogue and the dictionary download are plain HTTPS requests to the URLs you see in the settings.
+
+## Where the files live
+
+- **Dictionaries:** `.obsidian/plugins/offline-dictionary/dictionaries/<dictionary-id>/`, one folder per dictionary, holding `manifest.json` and compressed block files.
+- **Settings, enabled flags and order:** `.obsidian/plugins/offline-dictionary/data.json`.
+- **Personal dictionary:** an ordinary Markdown note, `Personal dictionary.md` by default. You can edit it by hand. Your own text is kept as it is when the plugin saves or removes a word. Removing a word that has text you wrote asks first.
+
+Because the dictionaries sit inside the plugin folder, a sync plugin that copies the vault's configuration will also copy them. A second device then does not need to download them again. Check that your sync setup includes `.obsidian/plugins/offline-dictionary/`, since some sync plugins skip the configuration folder by default. A dictionary that arrives through sync appears in the settings the next time the folder is scanned (on startup, when you open the settings or the view), with no further action.
+
+## Licences of the data
+
+The plugin's code is MIT licensed (see `LICENSE`). The dictionaries are separate works, each under its own licence. Each dictionary's licence and attribution are shown in the settings and at the bottom of its section. Wiktionary-derived dictionaries are normally under CC BY-SA, so credit and share-alike apply. Read the licence line of each dictionary before you redistribute it.
+
+## Limits
+
+- A joined form (`selfloathing`) does not find a hyphenated entry (`self-loathing`). The lookup tries hyphens and spaces from the typed form only.
+- Suggestions are ranked over the first few hundred matching keys in each dictionary, not over every match.
+- Highlights are looked up while the view is open. Highlights in popout windows and the PDF viewer use the same code path but were not checked in the real app.
+
+## Development
+
+```
+npm install
+npm run lint     # ESLint with the Obsidian rules
+npm test         # Vitest, for the pure modules
+npm run build    # type check and esbuild, writes main.js
+npm run sample-packs   # writes tiny sample dictionaries and a catalogue to /tmp/od-packs
+```
+
+The pure modules (`src/pack`, `src/lookup`, `src/personal/note.ts`, `src/install/catalogue.ts`, `src/install/zip.ts`) do not import Obsidian and have unit tests. The release workflow (`.github/workflows/release.yml`) runs on a version tag such as `0.1.0`, checks it against `manifest.json`, and attaches `main.js`, `manifest.json` and `styles.css` to the release.
