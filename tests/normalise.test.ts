@@ -13,6 +13,7 @@ describe("normaliseKey", () => {
   it("turns curly apostrophes into straight ones", () => {
     expect(normaliseKey("Dog\u2019s")).toBe("dog's");
     expect(normaliseKey("\u2018tis")).toBe("'tis");
+    expect(normaliseKey("rock\u02bcn\u02bcroll")).toBe("rock'n'roll");
   });
 
   it("turns Unicode hyphens into ASCII hyphen-minus", () => {

@@ -1,5 +1,6 @@
 const MAX_CHARS = 80;
 const MAX_WORDS = 6;
+const MAX_CONTEXT = 300;
 
 // A highlight is looked up only when it is one line, at most 6 words and 80 characters, with a letter in it.
 export function cleanSelection(text: string): string | null {
@@ -11,14 +12,14 @@ export function cleanSelection(text: string): string | null {
   return t;
 }
 
-// The sentence of a block that contains the selection. Falls back to the whole block.
-export function sentenceAround(block: string, selected: string): string {
-  const text = block.replace(/\s+/g, " ").trim();
-  const needle = selected.replace(/\s+/g, " ").trim().toLowerCase();
-  if (needle === "") return text;
-  const sentences = text.match(/[^.!?]+(?:[.!?]+["')\]]*|$)/g) ?? [text];
-  const hit = sentences.find((s) => s.toLowerCase().includes(needle));
-  return hit ? hit.trim() : text;
+// The sentence that holds the selection, given the text on both sides of it. A full stop ends a sentence only before a
+// space, so "1.5" and "example.com" stay whole. Text without full stops (a PDF page, a table) is cut at a word boundary.
+export function sentenceAround(before: string, selected: string, after: string): string {
+  const head = before.replace(/\s+/g, " ").replace(/^.*[.!?]+["')\]”’]*\s/, "").trimStart();
+  const tail = /^.*?[.!?]+["')\]”’]*(?=\s|$)/.exec(after.replace(/\s+/g, " "))?.[0] ?? after.replace(/\s+/g, " ").trimEnd();
+  const shortHead = head.length > MAX_CONTEXT ? `… ${head.slice(-MAX_CONTEXT).replace(/^\S*\s/, "")}` : head;
+  const shortTail = tail.length > MAX_CONTEXT ? `${tail.slice(0, MAX_CONTEXT).replace(/\s\S*$/, "")} …` : tail;
+  return `${shortHead}${selected.replace(/\s+/g, " ")}${shortTail}`.trim();
 }
 
 // The word covering a character offset in a line, or null when the offset is between words.

@@ -120,18 +120,45 @@ describe("nothingFoundHints", () => {
 });
 
 describe("suggest", () => {
-  it("lists the exact match first, then shorter keys, across dictionaries without duplicates", async () => {
+  it("lists the exact match first, then words with more senses across dictionaries, then shorter keys, without duplicates", async () => {
     const dup = packOf("dup", "Dup", [{ k: "hell" }, { k: "help", e: [entry("help", "x")] }, { k: "helpful", e: [entry("helpful", "y")] }], 2);
     const exact = await suggest([en, dup], "help");
     expect(exact).toEqual(["help", "helpful"]);
     const prefix = await suggest([en, dup], "hel");
-    expect(prefix).toEqual(["held", "hell", "help", "hello", "helpful"]);
+    expect(prefix).toEqual(["help", "held", "hello", "helpful", "hell"]);
     expect(new Set(prefix).size).toBe(prefix.length);
   });
 
   it("treats a space and a hyphen as interchangeable while typing", async () => {
     expect(await suggest([en], "self lo")).toEqual(["self-loathing"]);
     expect(await suggest([en], "self-lo")).toEqual(["self-loathing"]);
+  });
+
+  it("puts words with many senses before obscure short keys", async () => {
+    const senses = (n: number) => Array.from({ length: n }, (_, i) => ({ d: `sense ${i}` }));
+    const real = packOf("real", "Real", [
+      { k: "co", e: [{ w: "co", p: "noun", s: senses(1) }] },
+      { k: "co$", e: [{ w: "CO$", p: "noun", s: senses(1) }] },
+      { k: "coa", f: ["co"] },
+      { k: "come", e: [{ w: "come", p: "verb", s: senses(20) }, { w: "come", p: "noun", s: senses(2) }] },
+      { k: "cost", e: [{ w: "cost", p: "noun", s: senses(5) }] },
+    ]);
+    expect(await suggest([real], "co")).toEqual(["co", "come", "cost", "co$", "coa"]);
+  });
+
+  it("does not let a place name with many senses outrank a common word", async () => {
+    const senses = (n: number) => Array.from({ length: n }, (_, i) => ({ d: `sense ${i}` }));
+    const names = packOf("names", "Names", [
+      { k: "corinth", e: [{ w: "Corinth", p: "proper noun", s: senses(51) }] },
+      { k: "cook", e: [{ w: "cook", p: "verb", s: senses(6) }] },
+    ]);
+    expect(await suggest([names], "co")).toEqual(["cook", "corinth"]);
+  });
+
+  it("finds a common word that sorts after hundreds of other keys", async () => {
+    const filler = Array.from({ length: 600 }, (_, i) => ({ k: `he${String(i).padStart(4, "0")}`, e: [entry("x", "rare")] }));
+    const big = packOf("big", "Big", [...filler, { k: "help", e: [{ w: "help", p: "verb", s: [{ d: "a" }, { d: "b" }] }] }], 100);
+    expect((await suggest([big], "he"))[0]).toBe("help");
   });
 
   it("returns at most 20 suggestions", async () => {

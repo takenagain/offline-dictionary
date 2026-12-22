@@ -15,6 +15,7 @@ import type { PackRecord } from "./pack/format";
 import { Pack } from "./pack/pack";
 import { wordId } from "./personal/note";
 
+const RESCAN_AFTER_MS = 60 * 1000;
 const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
 
 export default class OfflineDictionaryPlugin extends Plugin {
@@ -25,7 +26,8 @@ export default class OfflineDictionaryPlugin extends Plugin {
   private store!: PackStore;
   private installed = new Map<string, Pack>();
   private savedIds = new Set<string>();
-  private readonly cache = new LruCache<string, Promise<PackRecord[]>>(6);
+  private lastScan = 0;
+  private readonly cache = new LruCache<string, Promise<PackRecord[]>>(16);
 
   async onload(): Promise<void> {
     this.data = mergeData(await this.loadData());
@@ -89,10 +91,24 @@ export default class OfflineDictionaryPlugin extends Plugin {
 
   // Rescans the dictionaries folder. Packs that arrived through sync appear here without any action.
   async rescan(): Promise<void> {
+    this.lastScan = Date.now();
     this.installed = await this.store.scan();
     const before = JSON.stringify(this.data);
     this.data = reconcilePacks(this.data, [...this.installed.keys()]);
     if (JSON.stringify(this.data) !== before) await this.saveData(this.data);
+  }
+
+  // Lookups call this, so a dictionary that a sync delivers while Obsidian runs is used without a restart.
+  async rescanIfStale(): Promise<void> {
+    if (this.installed.size === 0 || Date.now() - this.lastScan > RESCAN_AFTER_MS) await this.rescan();
+  }
+
+  // Obsidian calls this when a sync replaced data.json. Without it, the next save here would undo the other device's settings.
+  async onExternalSettingsChange(): Promise<void> {
+    this.data = mergeData(await this.loadData());
+    await this.rescan();
+    await this.refreshSavedIds();
+    this.refreshView();
   }
 
   async setEnabled(id: string, enabled: boolean): Promise<void> {
@@ -224,8 +240,12 @@ export default class OfflineDictionaryPlugin extends Plugin {
   private editorOrigin(editor: Editor, text: string): Origin | null {
     const file = this.app.workspace.getActiveFile();
     if (!file) return null;
-    const line = editor.getLine(editor.getCursor("from").line);
-    return { sentence: sentenceAround(line, text), sourcePath: file.path };
+    const from = editor.getCursor("from");
+    const line = editor.getLine(from.line);
+    // With no selection the word around the cursor is looked up, so the text starts before the cursor.
+    const start = editor.getSelection() === "" ? line.lastIndexOf(text, from.ch) : line.indexOf(text, from.ch);
+    const sentence = start < 0 ? text : sentenceAround(line.slice(0, start), text, line.slice(start + text.length));
+    return { sentence, sourcePath: file.path };
   }
 
   private async maybeAutoCheck(): Promise<void> {

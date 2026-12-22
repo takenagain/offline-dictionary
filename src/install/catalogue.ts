@@ -22,6 +22,8 @@ export interface Catalogue {
   packs: CataloguePack[];
 }
 
+const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1"]);
+
 export class CatalogueError extends Error {}
 
 export function parseCatalogue(value: unknown): Catalogue {
@@ -51,10 +53,11 @@ export function compareVersions(a: string, b: string): number {
   return a.localeCompare(b, "en", { numeric: true });
 }
 
+// Plain http is only for a server on this computer. The checksum comes from the catalogue, so the catalogue must be safe from tampering.
 export function isAllowedUrl(url: string): boolean {
   try {
     const u = new URL(url);
-    return u.protocol === "https:" || u.protocol === "http:";
+    return u.protocol === "https:" || (u.protocol === "http:" && LOCAL_HOSTS.has(u.hostname));
   } catch {
     return false;
   }
@@ -67,7 +70,7 @@ function parsePack(value: unknown): CataloguePack {
   const sha256 = str(value, "sha256");
   if (!/^[0-9a-fA-F]{64}$/.test(sha256)) throw new CatalogueError(`sha256 of ${id} is not 64 hex characters`);
   const url = str(value, "url");
-  if (!isAllowedUrl(url)) throw new CatalogueError(`url of ${id} is not http or https`);
+  if (!isAllowedUrl(url)) throw new CatalogueError(`url of ${id} does not start with https://`);
   if (typeof value.zipBytes !== "number" || value.zipBytes < 0) throw new CatalogueError(`zipBytes of ${id} is missing`);
   return {
     id,

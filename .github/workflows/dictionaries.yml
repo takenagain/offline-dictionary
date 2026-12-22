@@ -1,0 +1,82 @@
+name: Dictionaries
+
+# Rebuilds the dictionary packs from the newest Wiktionary extract and Open English WordNet release, and replaces the
+# files of the "dictionaries" release. Does nothing when neither source has a newer version than the published catalogue.
+on:
+  schedule:
+    - cron: "17 4 8 * *"
+  workflow_dispatch:
+    inputs:
+      force:
+        description: Rebuild even when the sources have not changed
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency: dictionaries
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Compare source versions with the published catalogue
+        id: versions
+        env:
+          FORCE: ${{ inputs.force }}
+        run: |
+          set -euo pipefail
+          wiktionary=$(curl -fsSL --retry 3 https://kaikki.org/dictionary/rawdata.html | sed 's/<[^>]*>/ /g' | tr -s '[:space:]' ' ' \
+            | grep -oE 'enwiktionary dump dated [0-9]{4}-[0-9]{2}-[0-9]{2}' | head -n 1 | grep -oE '[0-9-]{10}$')
+          tag=$(gh api repos/globalwordnet/english-wordnet/releases/latest --jq .tag_name)
+          wordnet=${tag%-edition}
+          [[ "$wordnet" =~ ^[0-9]{4}$ ]] || { echo "unexpected WordNet release tag: $tag"; exit 1; }
+          published=$(gh release download dictionaries --pattern catalog.json --output - 2>/dev/null \
+            | jq -r '[.packs[] | select(.id == "wiktionary-en" or .id == "wordnet-en") | "\(.id)=\(.version)"] | sort | join(" ")' || true)
+          current="wiktionary-en=$wiktionary wordnet-en=$wordnet"
+          echo "published: $published"
+          echo "current:   $current"
+          build=true
+          if [ "$published" = "$current" ] && [ "$FORCE" != "true" ]; then build=false; fi
+          { echo "build=$build"; echo "wiktionary=$wiktionary"; echo "wordnet=$wordnet"; echo "tag=$tag"; } >> "$GITHUB_OUTPUT"
+
+      - uses: astral-sh/setup-uv@v6
+        if: steps.versions.outputs.build == 'true'
+
+      - name: Download the sources
+        if: steps.versions.outputs.build == 'true'
+        env:
+          TAG: ${{ steps.versions.outputs.tag }}
+          WORDNET: ${{ steps.versions.outputs.wordnet }}
+        run: |
+          set -euo pipefail
+          mkdir -p data/oewn
+          curl -fL --retry 3 -sS -o data/wiktextract.jsonl.gz https://kaikki.org/dictionary/raw-wiktextract-data.jsonl.gz
+          gh release download "$TAG" --repo globalwordnet/english-wordnet --pattern "english-wordnet-$WORDNET-json.zip" --output data/oewn.zip
+          unzip -q data/oewn.zip -d data/oewn
+
+      - name: Build the packs
+        if: steps.versions.outputs.build == 'true'
+        env:
+          WIKTIONARY: ${{ steps.versions.outputs.wiktionary }}
+          WORDNET: ${{ steps.versions.outputs.wordnet }}
+        run: |
+          uv run tools/dictionaries/build_packs.py --wiktextract data/wiktextract.jsonl.gz --wiktionary-version "$WIKTIONARY" \
+            --oewn data/oewn --oewn-version "$WORDNET" --out data/packs \
+            --base-url "https://github.com/$GITHUB_REPOSITORY/releases/download/dictionaries"
+
+      - name: Publish (the catalogue goes last, so it never lists a file that is not there yet)
+        if: steps.versions.outputs.build == 'true'
+        run: |
+          set -euo pipefail
+          gh release view dictionaries >/dev/null 2>&1 || gh release create dictionaries --latest=false \
+            --title "Dictionaries" --notes "Dictionary files for the plugin. Install them from the plugin settings. Licences are listed in catalog.json."
+          gh release upload dictionaries data/packs/*.zip --clobber
+          gh release upload dictionaries data/packs/catalog.json --clobber

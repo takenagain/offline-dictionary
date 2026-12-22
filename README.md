@@ -7,10 +7,10 @@ Once a dictionary is installed, lookups work offline. The plugin works on deskto
 ## Using it
 
 - **Open the view:** click the book icon in the ribbon, or run the command **Open dictionary**. The view opens in the right sidebar.
-- **Look up a highlight:** with the view open, select one to six words on one line (up to 80 characters). After a short pause the entry appears. This works in Live Preview, Source mode and Reading view. It is on by default; turn it off with **Look up highlighted text** in the settings.
+- **Look up a highlight:** with the view open, select one to six words on one line (up to 80 characters). After a short pause the entry appears. This works in Live Preview, Source mode, Reading view and PDFs. It is on by default; turn it off with **Look up highlighted text** in the settings.
 - **Look up a selection or a word:** run **Look up selection**. With no selection, it looks up the word under the cursor. The editor right-click menu also has `Look up "…"`.
 - **Search:** type in the search field at the top of the view. Suggestions appear as you type. Use the arrow keys and Enter to pick one, or Escape to close the list. A space and a hyphen are interchangeable while typing (`self loathing` finds `self-loathing`).
-- **Read an entry:** each enabled dictionary gets its own section, headed by its name, with numbered senses, labels, examples, and clickable synonym and antonym chips. Long sense lists show five senses and a "Show all" button. Each section ends with its attribution and licence.
+- **Read an entry:** each enabled dictionary that has the word gets its own section, headed by its name, with numbered senses, labels, examples, and clickable synonym and antonym chips. Long sense lists show five senses and a "Show all" button. Each section ends with its attribution and licence.
 - **Inflected forms:** a form such as `ran` shows `ran: form of run` followed by the entry for `run`.
 - **Nothing found:** a phrase offers each of its words as a lookup. A single word offers nearby entries from a prefix search.
 - **History:** the back and forward arrows step through the words you looked up.
@@ -40,13 +40,20 @@ The plugin makes network requests only in these cases:
 
 Nothing else is sent. There is no telemetry, and lookups never use the network. The catalogue and the dictionary download are plain HTTPS requests to the URLs you see in the settings.
 
+## Available dictionaries
+
+- **WordNet (English):** [Open English WordNet](https://en-word.net/), CC BY 4.0. Short definitions with synonyms.
+- **Wiktionary:** English plus 35 other languages, with English definitions, from [wiktextract](https://kaikki.org/dictionary/rawdata.html), CC BY-SA 4.0. Many phrases, pronunciations and slang.
+
+They are rebuilt monthly when a source has a newer version. The format is described in [docs/pack-format.md](docs/pack-format.md), so you can build your own.
+
 ## Where the files live
 
 - **Dictionaries:** `.obsidian/plugins/offline-dictionary/dictionaries/<dictionary-id>/`, one folder per dictionary, holding `manifest.json` and compressed block files.
 - **Settings, enabled flags and order:** `.obsidian/plugins/offline-dictionary/data.json`.
 - **Personal dictionary:** an ordinary Markdown note, `Personal dictionary.md` by default. You can edit it by hand. Your own text is kept as it is when the plugin saves or removes a word. Removing a word that has text you wrote asks first.
 
-Because the dictionaries sit inside the plugin folder, a sync plugin that copies the vault's configuration will also copy them. A second device then does not need to download them again. Check that your sync setup includes `.obsidian/plugins/offline-dictionary/`, since some sync plugins skip the configuration folder by default. A dictionary that arrives through sync appears in the settings the next time the folder is scanned (on startup, when you open the settings or the view), with no further action.
+Because the dictionaries sit inside the plugin folder, a sync plugin that copies the vault's configuration will also copy them. A second device then does not need to download them again. Check that your sync setup includes `.obsidian/plugins/offline-dictionary/`, since some sync plugins skip the configuration folder by default. A dictionary that arrives through sync is used from the next lookup, at most a minute later, with no further action.
 
 ## Licences of the data
 
@@ -55,8 +62,8 @@ The plugin's code is MIT licensed (see `LICENSE`). The dictionaries are separate
 ## Limits
 
 - A joined form (`selfloathing`) does not find a hyphenated entry (`self-loathing`). The lookup tries hyphens and spaces from the typed form only.
-- Suggestions are ranked over the first few hundred matching keys in each dictionary, not over every match.
-- Highlights are looked up while the view is open. Highlights in popout windows and the PDF viewer use the same code path but were not checked in the real app.
+- For a one- or two-letter search, suggestions are ranked over part of a large dictionary, not over every match.
+- Highlights are looked up only while the view is open. Popout windows use the same code but have not been checked in the real app.
 
 ## Development
 

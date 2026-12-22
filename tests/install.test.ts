@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { zipSync } from "fflate";
 import { buildPack } from "./helpers/pack-fixture";
-import { parseCatalogue, compareVersions, groupByLanguage, CatalogueError } from "../src/install/catalogue";
+import { parseCatalogue, isAllowedUrl, compareVersions, groupByLanguage, CatalogueError } from "../src/install/catalogue";
 import { checkPackZip, sha256Hex, PackZipError } from "../src/install/zip";
 
 const hex64 = "a".repeat(64);
@@ -40,6 +40,12 @@ describe("parseCatalogue", () => {
 
   it("rejects a non-https download url", () => {
     expect(() => parseCatalogue({ format: 1, packs: [catalogueEntry("a", "en", { url: "file:///etc/passwd" })] })).toThrow(/url/);
+  });
+
+  it("accepts plain http only from this computer", () => {
+    expect(isAllowedUrl("https://example.com/catalog.json")).toBe(true);
+    expect(isAllowedUrl("http://localhost:8000/catalog.json")).toBe(true);
+    expect(isAllowedUrl("http://example.com/catalog.json")).toBe(false);
   });
 
   it("accepts http for a local test server", () => {

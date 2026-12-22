@@ -8,6 +8,10 @@ import { validateManifest, ManifestError } from "../src/pack/format";
 const words = ["ant", "apple", "bee", "cat", "catalogue", "cats", "dog", "eel", "fish", "goat", "hen", "ice cream", "kiwi", "lion"];
 const records = words.map((k) => ({ k, e: [entry(k, `def of ${k}`)] }));
 
+async function keysOf(pack: Pack, prefix: string, maxBlocks: number): Promise<string[]> {
+  return (await pack.prefixRecords(prefix, maxBlocks)).map((r) => r.k);
+}
+
 function loadFrom(files: Map<string, Uint8Array>, log: string[] = []) {
   return async (file: string) => {
     log.push(file);
@@ -74,15 +78,15 @@ describe("Pack", () => {
   it("prefix search crosses block boundaries in key order", async () => {
     const built = buildPack("p", records, 3);
     const pack = new Pack(built.manifest, loadFrom(built.files), new LruCache(8));
-    expect(await pack.prefixKeys("cat", 20)).toEqual(["cat", "catalogue", "cats"]);
-    expect(await pack.prefixKeys("", 3)).toEqual(["ant", "apple", "bee"]);
+    expect(await keysOf(pack, "cat", 20)).toEqual(["cat", "catalogue", "cats"]);
+    expect(await keysOf(pack, "", 1)).toEqual(["ant", "apple", "bee"]);
   });
 
-  it("prefix search stops at the limit and returns nothing for an absent prefix", async () => {
+  it("prefix search reads at most the given number of blocks and returns nothing for an absent prefix", async () => {
     const built = buildPack("p", records, 3);
     const pack = new Pack(built.manifest, loadFrom(built.files), new LruCache(8));
-    expect(await pack.prefixKeys("c", 2)).toEqual(["cat", "catalogue"]);
-    expect(await pack.prefixKeys("zq", 20)).toEqual([]);
+    expect(await keysOf(pack, "c", 2)).toEqual(["cat", "catalogue", "cats"]);
+    expect(await keysOf(pack, "zq", 20)).toEqual([]);
   });
 
   it("reports an incomplete pack when a block file is missing", async () => {

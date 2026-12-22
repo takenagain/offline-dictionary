@@ -34,17 +34,33 @@ describe("cleanSelection", () => {
 });
 
 describe("sentenceAround", () => {
-  it("returns the sentence that contains the selection", () => {
-    const para = "It rained all day. I ate ice cream after the match! Nobody minded.";
-    expect(sentenceAround(para, "ice cream")).toBe("I ate ice cream after the match!");
+  it("returns the sentence that holds the selection", () => {
+    expect(sentenceAround("It rained all day. I ate ", "ice cream", " after the match! Nobody minded.")).toBe(
+      "I ate ice cream after the match!",
+    );
+  });
+
+  it("uses the selected occurrence when the word appears twice", () => {
+    expect(sentenceAround("A dog barked. The ", "dog", " slept.")).toBe("The dog slept.");
   });
 
   it("collapses whitespace and line breaks in the result", () => {
-    expect(sentenceAround("She was\n  self-loathing  today.", "self-loathing")).toBe("She was self-loathing today.");
+    expect(sentenceAround("She was\n  ", "self-loathing", "  today.")).toBe("She was self-loathing today.");
   });
 
-  it("falls back to the whole block when no sentence contains the selection", () => {
-    expect(sentenceAround("Plain text here", "missing")).toBe("Plain text here");
+  it("does not split at a full stop inside a number or a name", () => {
+    expect(sentenceAround("Version 1.5 was ", "fast", " on example.com today. Next.")).toBe(
+      "Version 1.5 was fast on example.com today.",
+    );
+  });
+
+  it("cuts very long text without full stops at a word boundary", () => {
+    const words = "lorem ".repeat(200);
+    const out = sentenceAround(words, "target", ` ${words}`);
+    expect(out).toContain("lorem target lorem");
+    expect(out.length).toBeLessThan(650);
+    expect(out.startsWith("… lorem")).toBe(true);
+    expect(out.endsWith("lorem …")).toBe(true);
   });
 });
 

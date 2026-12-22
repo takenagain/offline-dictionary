@@ -118,9 +118,11 @@ export class DictionaryView extends ItemView {
     const token = ++this.lookupToken;
     this.hideSuggestions();
     this.searchInput.value = q;
-    const packs = this.plugin.enabledPacks();
+    if (mode === "new") this.setTab("lookup");
     let results: DictionaryResult[];
     try {
+      if (mode === "new") await this.plugin.rescanIfStale();
+      const packs = this.plugin.enabledPacks();
       results = packs.length > 0 ? await lookupAll(packs, q) : [];
     } catch (err) {
       if (token === this.lookupToken) this.showError(err);
@@ -131,6 +133,7 @@ export class DictionaryView extends ItemView {
     this.current = { query: q, origin, results };
     this.expanded.clear();
     this.renderAll();
+    if (mode !== "refresh") this.bodyEl.scrollTop = 0;
   }
 
   private buildDom(): void {
@@ -261,7 +264,11 @@ export class DictionaryView extends ItemView {
 
     const { query, results } = this.current;
     if (!results.some((r) => r.status === "found")) this.renderNotFound(body, query, results, enabled);
-    for (const result of results) this.renderSection(body, result, query);
+    const missing = results.filter((r) => r.status === "missing");
+    for (const result of results) if (result.status !== "missing") this.renderSection(body, result, query);
+    if (missing.length > 0 && missing.length < results.length) {
+      body.createDiv({ cls: "od-muted", text: `No entry in: ${missing.map((r) => r.dictionaryName).join(", ")}.` });
+    }
   }
 
   private settingsButton(parent: HTMLElement, label: string): void {
@@ -297,10 +304,6 @@ export class DictionaryView extends ItemView {
 
     if (result.status === "incomplete") {
       content.createDiv({ cls: "od-message", text: result.message ?? "Still syncing or incomplete." });
-      return;
-    }
-    if (result.status === "missing") {
-      content.createDiv({ cls: "od-muted", text: `No entry for "${query}" here.` });
       return;
     }
     if (result.entries.length > 0) this.renderEntries(content, result.entries, `${result.dictionaryId}|${result.key ?? query}`);
@@ -346,8 +349,10 @@ export class DictionaryView extends ItemView {
         attr: { type: "button", "aria-expanded": "false" },
       });
       btn.addEventListener("click", () => {
+        const top = this.bodyEl.scrollTop;
         this.expanded.add(key);
         this.renderBody();
+        this.bodyEl.scrollTop = top;
       });
     }
     this.relations(wrap, entry.y, entry.a);
@@ -459,7 +464,6 @@ export class DictionaryView extends ItemView {
       const first = entry.definitions[0];
       if (first) open.createSpan({ cls: "od-muted od-saved-def", text: first.text });
       open.addEventListener("click", () => {
-        this.setTab("lookup");
         void this.lookup(entry.heading, null, "new");
       });
       const remove = this.iconButton(li, "trash-2", `Remove ${entry.heading}`, () => {
@@ -513,7 +517,10 @@ export class DictionaryView extends ItemView {
     });
   }
 
+  // Also drops a suggestion search that is still waiting or running, so the list cannot reopen over the result.
   private hideSuggestions(): void {
+    window.clearTimeout(this.suggestTimer);
+    this.suggestToken++;
     window.clearTimeout(this.blurTimer);
     this.suggestions = [];
     this.activeSuggestion = -1;

@@ -38,18 +38,16 @@ export class Pack {
     return i < records.length && records[i].k === key ? records[i] : undefined;
   }
 
-  // Keys that start with prefix, in key order, up to limit. Keys with one prefix are contiguous.
-  async prefixKeys(prefix: string, limit: number): Promise<string[]> {
-    const out: string[] = [];
-    if (limit <= 0) return out;
-    const blocks = this.manifest.blocks;
-    for (let b = this.blockIndexFor(prefix); b < blocks.length; b++) {
+  // Records whose key starts with prefix, in key order, from at most maxBlocks blocks. Keys with one prefix are contiguous.
+  async prefixRecords(prefix: string, maxBlocks: number): Promise<PackRecord[]> {
+    const out: PackRecord[] = [];
+    const first = this.blockIndexFor(prefix);
+    const end = Math.min(this.manifest.blocks.length, first + maxBlocks);
+    for (let b = first; b < end; b++) {
       const records = await this.block(b);
       for (let i = lowerBound(records, prefix); i < records.length; i++) {
-        const k = records[i].k;
-        if (!k.startsWith(prefix)) return out;
-        out.push(k);
-        if (out.length >= limit) return out;
+        if (!records[i].k.startsWith(prefix)) return out;
+        out.push(records[i]);
       }
     }
     return out;

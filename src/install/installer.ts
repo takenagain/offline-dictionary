@@ -10,7 +10,7 @@ export class Installer {
   constructor(private readonly store: PackStore) {}
 
   async fetchCatalogue(url: string): Promise<Catalogue> {
-    if (!isAllowedUrl(url)) throw new Error("The catalogue URL must start with http:// or https://");
+    if (!isAllowedUrl(url)) throw new Error("The catalogue URL must start with https://");
     const res = await requestUrl({ url, throw: true });
     return parseCatalogue(res.json);
   }
