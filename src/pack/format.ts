@@ -95,11 +95,11 @@ export function decodeBlockJson(text: string): PackRecord[] {
   return parsed as PackRecord[];
 }
 
-function isObject(v: unknown): v is Record<string, any> {
+function isObject(v: unknown): v is Record<string, unknown> {
   return typeof v === "object" && v !== null && !Array.isArray(v);
 }
 
-function requireString(o: Record<string, any>, field: string): string {
+function requireString(o: Record<string, unknown>, field: string): string {
   const v = o[field];
   if (typeof v !== "string" || v === "") throw new ManifestError(`${field} is missing`);
   return v;

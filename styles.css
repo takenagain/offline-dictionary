@@ -1,0 +1,322 @@
+/* Offline Dictionary. Obsidian CSS variables only, so light and dark themes both work. */
+
+.od-view [hidden] {
+  display: none !important;
+}
+
+.od-root {
+  display: flex;
+  flex-direction: column;
+  gap: var(--size-4-2);
+  padding: var(--size-4-2) var(--size-4-3);
+  height: 100%;
+  box-sizing: border-box;
+}
+
+.od-search {
+  position: relative;
+}
+
+.od-search-input {
+  width: 100%;
+  box-sizing: border-box;
+}
+
+.od-suggestions {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  right: 0;
+  z-index: var(--layer-popover);
+  margin: 0;
+  padding: var(--size-4-1) 0;
+  list-style: none;
+  max-height: 60vh;
+  overflow-y: auto;
+  background: var(--background-primary);
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--radius-m);
+  box-shadow: var(--shadow-s);
+}
+
+.od-suggestion {
+  padding: var(--size-4-2) var(--size-4-3);
+  cursor: pointer;
+  color: var(--text-normal);
+}
+
+.od-suggestion.is-active,
+.od-suggestion:hover {
+  background: var(--background-modifier-hover);
+}
+
+.od-tabs {
+  display: flex;
+  gap: var(--size-4-1);
+  border-bottom: 1px solid var(--background-modifier-border);
+}
+
+.od-tab {
+  flex: 1;
+  background: none;
+  border: none;
+  border-bottom: 2px solid transparent;
+  color: var(--text-muted);
+  padding: var(--size-4-2);
+  cursor: pointer;
+}
+
+.od-tab.is-active {
+  color: var(--text-normal);
+  border-bottom-color: var(--interactive-accent);
+}
+
+.od-header {
+  display: flex;
+  align-items: center;
+  gap: var(--size-4-2);
+}
+
+.od-nav {
+  display: flex;
+  gap: 0;
+}
+
+.od-title-row {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: var(--size-4-2);
+}
+
+.od-headword {
+  margin: 0;
+  font-size: var(--font-ui-large);
+  overflow-wrap: anywhere;
+}
+
+.od-pronunciation {
+  color: var(--text-muted);
+  font-family: var(--font-monospace);
+  font-size: var(--font-ui-small);
+}
+
+.od-icon-button {
+  background: none;
+  border: none;
+  box-shadow: none;
+  color: var(--icon-color);
+  padding: var(--size-4-1);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.od-icon-button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+.od-icon-button.od-save.is-active {
+  color: var(--interactive-accent);
+}
+
+.od-icon-button.od-save.is-active svg {
+  fill: currentColor;
+}
+
+.od-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--size-4-3);
+  overflow-y: auto;
+  min-height: 0;
+  flex: 1;
+}
+
+.od-empty,
+.od-message {
+  color: var(--text-muted);
+  padding: var(--size-4-2) 0;
+}
+
+.od-message {
+  color: var(--text-warning);
+}
+
+.od-muted {
+  color: var(--text-muted);
+  font-size: var(--font-ui-small);
+}
+
+.od-hint {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--size-4-1);
+}
+
+.od-section {
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--radius-m);
+  padding: var(--size-4-2) var(--size-4-3);
+}
+
+.od-section-title {
+  cursor: pointer;
+  font-weight: var(--font-semibold);
+}
+
+.od-section-body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--size-4-2);
+  margin-top: var(--size-4-2);
+}
+
+.od-form {
+  font-style: italic;
+  color: var(--text-muted);
+}
+
+.od-pos {
+  margin: var(--size-4-2) 0 0;
+  color: var(--text-muted);
+  font-weight: var(--font-semibold);
+  font-style: italic;
+}
+
+.od-entry {
+  display: flex;
+  flex-direction: column;
+  gap: var(--size-4-1);
+}
+
+.od-senses {
+  margin: 0;
+  padding-left: var(--size-4-5);
+}
+
+.od-sense {
+  margin-bottom: var(--size-4-1);
+}
+
+.od-labels {
+  color: var(--text-muted);
+  font-size: var(--font-ui-small);
+}
+
+.od-example {
+  color: var(--text-muted);
+  font-size: var(--font-ui-small);
+  padding-left: var(--size-4-3);
+  border-left: 2px solid var(--background-modifier-border);
+  margin-top: var(--size-4-1);
+}
+
+.od-relations {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--size-4-1);
+  font-size: var(--font-ui-small);
+}
+
+.od-chip {
+  border-radius: var(--radius-s);
+  padding: var(--size-2-1) var(--size-4-2);
+  background: var(--background-secondary);
+  color: var(--text-normal);
+  border: 1px solid var(--background-modifier-border);
+  cursor: pointer;
+}
+
+.od-show-all {
+  align-self: flex-start;
+  font-size: var(--font-ui-small);
+}
+
+.od-attribution {
+  color: var(--text-faint);
+  font-size: var(--font-ui-smaller);
+}
+
+.od-button {
+  cursor: pointer;
+}
+
+.od-saved-controls {
+  display: flex;
+  gap: var(--size-4-2);
+  margin-top: var(--size-4-2);
+}
+
+.od-saved-filter {
+  flex: 1;
+  min-width: 0;
+}
+
+.od-saved-list {
+  list-style: none;
+  margin: var(--size-4-2) 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--size-4-1);
+}
+
+.od-saved-item {
+  display: flex;
+  align-items: center;
+  gap: var(--size-4-1);
+}
+
+.od-saved-row {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  text-align: left;
+  background: none;
+  border: none;
+  box-shadow: none;
+  padding: var(--size-4-2);
+  cursor: pointer;
+  color: var(--text-normal);
+}
+
+.od-saved-word {
+  font-weight: var(--font-semibold);
+}
+
+.od-saved-def {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 100%;
+}
+
+.od-install-error {
+  color: var(--text-error);
+}
+
+.od-install-progress {
+  color: var(--text-muted);
+}
+
+/* Touch targets of at least 44 px on mobile. */
+.is-mobile .od-view button,
+.is-mobile .od-view .od-suggestion,
+.is-mobile .od-view .od-tab {
+  min-height: 44px;
+  min-width: 44px;
+}
+
+.is-mobile .od-view .od-suggestion {
+  display: flex;
+  align-items: center;
+}

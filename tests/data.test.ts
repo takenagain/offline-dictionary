@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { mergeData, reconcilePacks, DEFAULT_CATALOGUE_URL } from "../src/data";
+import { mergeData, reconcilePacks, enabledInOrder, moveInOrder, DEFAULT_CATALOGUE_URL } from "../src/data";
 
 describe("mergeData", () => {
   it("fills every missing field with its default", () => {
@@ -41,5 +41,18 @@ describe("reconcilePacks", () => {
     const d = reconcilePacks(mergeData({ order: ["a", "b"], packs: { a: { enabled: false }, b: { enabled: true } } }), ["b"]);
     expect(d.packs.a).toEqual({ enabled: false });
     expect(d.order).toEqual(["a", "b"]);
+  });
+});
+
+describe("enabledInOrder and moveInOrder", () => {
+  it("lists enabled installed packs in the user's order", () => {
+    const d = mergeData({ order: ["c", "a", "b"], packs: { a: { enabled: false }, b: { enabled: true }, c: { enabled: true } } });
+    expect(enabledInOrder(d, ["a", "b", "c"])).toEqual(["c", "b"]);
+  });
+
+  it("moves a pack up or down, and stays put at the ends", () => {
+    expect(moveInOrder(["a", "b", "c"], "b", -1)).toEqual(["b", "a", "c"]);
+    expect(moveInOrder(["a", "b", "c"], "b", 1)).toEqual(["a", "c", "b"]);
+    expect(moveInOrder(["a", "b", "c"], "a", -1)).toEqual(["a", "b", "c"]);
   });
 });

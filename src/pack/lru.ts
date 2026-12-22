@@ -25,6 +25,10 @@ export class LruCache<K, V> {
     this.items.delete(key);
   }
 
+  deleteMatching(predicate: (key: K) => boolean): void {
+    for (const key of [...this.items.keys()]) if (predicate(key)) this.items.delete(key);
+  }
+
   get size(): number {
     return this.items.size;
   }

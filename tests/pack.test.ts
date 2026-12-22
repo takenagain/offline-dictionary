@@ -61,6 +61,16 @@ describe("Pack", () => {
     expect(log).toEqual(["b0000.json.gz", "b0001.json.gz", "b0003.json.gz", "b0000.json.gz"]);
   });
 
+  it("drops every block of one pack from the cache on request", async () => {
+    const cache = new LruCache<string, Promise<any[]>>(8);
+    const built = buildPack("p", records, 4);
+    const pack = new Pack(built.manifest, loadFrom(built.files), cache);
+    await pack.getRecord("ant");
+    await pack.getRecord("kiwi");
+    cache.deleteMatching((k) => k.startsWith("p\u0000"));
+    expect(cache.size).toBe(0);
+  });
+
   it("prefix search crosses block boundaries in key order", async () => {
     const built = buildPack("p", records, 3);
     const pack = new Pack(built.manifest, loadFrom(built.files), new LruCache(8));

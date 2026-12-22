@@ -19,19 +19,19 @@ export interface PluginData {
 }
 
 export function mergeData(raw: unknown): PluginData {
-  const r: Record<string, any> = typeof raw === "object" && raw !== null ? (raw as Record<string, any>) : {};
-  const s: Record<string, any> = typeof r.settings === "object" && r.settings !== null ? r.settings : {};
+  const r: Record<string, unknown> = isRecord(raw) ? raw : {};
+  const s: Record<string, unknown> = isRecord(r.settings) ? r.settings : {};
   const packs: Record<string, { enabled: boolean }> = {};
-  if (typeof r.packs === "object" && r.packs !== null) {
-    for (const [id, v] of Object.entries(r.packs as Record<string, any>)) {
-      packs[id] = { enabled: typeof v?.enabled === "boolean" ? v.enabled : true };
+  if (isRecord(r.packs)) {
+    for (const [id, v] of Object.entries(r.packs)) {
+      packs[id] = { enabled: isRecord(v) && typeof v.enabled === "boolean" ? v.enabled : true };
     }
   }
   return {
     settings: {
       lookupHighlights: typeof s.lookupHighlights === "boolean" ? s.lookupHighlights : true,
-      personalPath: typeof s.personalPath === "string" && s.personalPath.trim() !== "" ? s.personalPath.trim() : DEFAULT_PERSONAL_PATH,
-      catalogueUrl: typeof s.catalogueUrl === "string" && s.catalogueUrl.trim() !== "" ? s.catalogueUrl.trim() : DEFAULT_CATALOGUE_URL,
+      personalPath: nonEmptyString(s.personalPath) ?? DEFAULT_PERSONAL_PATH,
+      catalogueUrl: nonEmptyString(s.catalogueUrl) ?? DEFAULT_CATALOGUE_URL,
       autoCheckUpdates: typeof s.autoCheckUpdates === "boolean" ? s.autoCheckUpdates : false,
     },
     packs,
@@ -53,10 +53,33 @@ export function reconcilePacks(data: PluginData, installedIds: string[]): Plugin
   return { ...data, packs, order };
 }
 
-// Installed packs in the user's order, enabled ones only.
-export function enabledInOrder(data: PluginData, installedIds: string[]): string[] {
+// Installed packs in the user's order (order entries first, then anything not yet ordered).
+export function orderedIds(data: PluginData, installedIds: string[]): string[] {
   const installed = new Set(installedIds);
   const ordered = data.order.filter((id) => installed.has(id));
   for (const id of installedIds) if (!ordered.includes(id)) ordered.push(id);
-  return ordered.filter((id) => data.packs[id]?.enabled !== false);
+  return ordered;
+}
+
+// Installed packs in the user's order, enabled ones only.
+export function enabledInOrder(data: PluginData, installedIds: string[]): string[] {
+  return orderedIds(data, installedIds).filter((id) => data.packs[id]?.enabled !== false);
+}
+
+// The order after moving one pack up (delta -1) or down (delta +1). Unchanged at the ends.
+export function moveInOrder(ordered: string[], id: string, delta: number): string[] {
+  const i = ordered.indexOf(id);
+  const j = i + delta;
+  if (i < 0 || j < 0 || j >= ordered.length) return ordered;
+  const next = [...ordered];
+  [next[i], next[j]] = [next[j], next[i]];
+  return next;
+}
+
+function isRecord(v: unknown): v is Record<string, unknown> {
+  return typeof v === "object" && v !== null && !Array.isArray(v);
+}
+
+function nonEmptyString(v: unknown): string | undefined {
+  return typeof v === "string" && v.trim() !== "" ? v.trim() : undefined;
 }

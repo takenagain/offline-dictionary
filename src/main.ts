@@ -1,0 +1,245 @@
+import { Notice, Plugin, type Editor, type Menu, type MarkdownFileInfo, type MarkdownView, type TAbstractFile, type WorkspaceLeaf } from "obsidian";
+import { DictionarySettingTab } from "./settings";
+import { DictionaryView, VIEW_TYPE } from "./view";
+import { SelectionWatcher } from "./selection-watch";
+import { PersonalDictionary, type Origin } from "./personal/service";
+import { lookupAll } from "./lookup/lookup";
+import { cleanSelection, sentenceAround, wordAt } from "./lookup/selection";
+import { originFromDomSelection } from "./origin";
+import { PackStore } from "./store";
+import { Installer } from "./install/installer";
+import { compareVersions, type Catalogue, type CataloguePack } from "./install/catalogue";
+import { mergeData, orderedIds, enabledInOrder, moveInOrder, reconcilePacks, type PluginData } from "./data";
+import { LruCache } from "./pack/lru";
+import type { PackRecord } from "./pack/format";
+import { Pack } from "./pack/pack";
+import { wordId } from "./personal/note";
+
+const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
+
+export default class OfflineDictionaryPlugin extends Plugin {
+  data: PluginData = mergeData({});
+  catalogue: Catalogue | undefined;
+  personal!: PersonalDictionary;
+  installer!: Installer;
+  private store!: PackStore;
+  private installed = new Map<string, Pack>();
+  private savedIds = new Set<string>();
+  private readonly cache = new LruCache<string, Promise<PackRecord[]>>(6);
+
+  async onload(): Promise<void> {
+    this.data = mergeData(await this.loadData());
+    this.store = new PackStore(this.app.vault.adapter, this.manifest.dir ?? `.obsidian/plugins/${this.manifest.id}`, this.cache);
+    this.installer = new Installer(this.store);
+    this.personal = new PersonalDictionary(this.app, () => this.data.settings.personalPath);
+
+    await this.rescan();
+    await this.refreshSavedIds();
+
+    this.registerView(VIEW_TYPE, (leaf: WorkspaceLeaf) => new DictionaryView(leaf, this));
+    this.addRibbonIcon("book-open", "Open dictionary", () => void this.openView());
+    this.addSettingTab(new DictionarySettingTab(this.app, this));
+
+    this.addCommand({ id: "open-dictionary", name: "Open dictionary", callback: () => void this.openView() });
+    this.addCommand({ id: "look-up-selection", name: "Look up selection", callback: () => void this.lookUpSelection() });
+    this.addCommand({
+      id: "save-selection",
+      name: "Save selection to personal dictionary",
+      callback: () => void this.saveSelection(),
+    });
+    this.registerEvent(this.app.workspace.on("editor-menu", (menu, editor, info) => this.addEditorMenu(menu, editor, info)));
+
+    const watcher = new SelectionWatcher(this);
+    watcher.attach(document);
+    this.registerEvent(this.app.workspace.on("window-open", (_leaf, win) => watcher.attach(win.document)));
+
+    this.registerEvent(this.app.vault.on("modify", (file) => this.onVaultFileChange(file)));
+    this.registerEvent(this.app.vault.on("create", (file) => this.onVaultFileChange(file)));
+    this.registerEvent(this.app.vault.on("delete", (file) => this.onVaultFileChange(file)));
+    this.registerEvent(this.app.vault.on("rename", (file) => this.onVaultFileChange(file)));
+
+    this.app.workspace.onLayoutReady(() => void this.maybeAutoCheck());
+  }
+
+  // Installed packs in the user's order (disabled ones included), as the settings list shows them.
+  orderedInstalled(): Pack[] {
+    return orderedIds(this.data, [...this.installed.keys()]).map((id) => this.installed.get(id)!);
+  }
+
+  // Enabled packs in the user's order. Lookups use these.
+  enabledPacks(): Pack[] {
+    return enabledInOrder(this.data, [...this.installed.keys()]).map((id) => this.installed.get(id)!);
+  }
+
+  installedIds(): string[] {
+    return [...this.installed.keys()];
+  }
+
+  installedVersion(id: string): string | undefined {
+    return this.installed.get(id)?.manifest.version;
+  }
+
+  isEnabled(id: string): boolean {
+    return this.data.packs[id]?.enabled !== false;
+  }
+
+  catalogueEntry(id: string): CataloguePack | undefined {
+    return this.catalogue?.packs.find((p) => p.id === id);
+  }
+
+  // Rescans the dictionaries folder. Packs that arrived through sync appear here without any action.
+  async rescan(): Promise<void> {
+    this.installed = await this.store.scan();
+    const before = JSON.stringify(this.data);
+    this.data = reconcilePacks(this.data, [...this.installed.keys()]);
+    if (JSON.stringify(this.data) !== before) await this.saveData(this.data);
+  }
+
+  async setEnabled(id: string, enabled: boolean): Promise<void> {
+    this.data.packs[id] = { enabled };
+    await this.saveData(this.data);
+  }
+
+  async moveInstalled(id: string, delta: number): Promise<void> {
+    const next = moveInOrder(orderedIds(this.data, this.installedIds()), id, delta);
+    this.data.order = next;
+    await this.saveData(this.data);
+  }
+
+  async removeInstalled(id: string): Promise<void> {
+    await this.store.remove(id);
+    delete this.data.packs[id];
+    this.data.order = this.data.order.filter((x) => x !== id);
+    await this.saveData(this.data);
+    await this.rescan();
+    this.refreshView();
+  }
+
+  // Downloads the catalogue. Returns how many installed dictionaries have a newer version.
+  async checkCatalogue(): Promise<number> {
+    this.catalogue = await this.installer.fetchCatalogue(this.data.settings.catalogueUrl);
+    this.data.lastCatalogueCheck = Date.now();
+    await this.saveData(this.data);
+    this.refreshView();
+    return this.updateCount();
+  }
+
+  isSaved(heading: string): boolean {
+    return this.savedIds.has(wordId(heading));
+  }
+
+  async refreshSavedIds(): Promise<void> {
+    this.savedIds = await this.personal.savedIds();
+  }
+
+  openDictionaryView(): DictionaryView | undefined {
+    const leaf = this.app.workspace.getLeavesOfType(VIEW_TYPE)[0];
+    return leaf?.view instanceof DictionaryView ? leaf.view : undefined;
+  }
+
+  refreshView(): void {
+    this.openDictionaryView()?.refresh();
+  }
+
+  async openView(): Promise<DictionaryView | undefined> {
+    const existing = this.app.workspace.getLeavesOfType(VIEW_TYPE)[0];
+    const leaf = existing ?? this.app.workspace.getRightLeaf(false);
+    if (!leaf) return undefined;
+    if (!existing) await leaf.setViewState({ type: VIEW_TYPE, active: true });
+    void this.app.workspace.revealLeaf(leaf);
+    return leaf.view instanceof DictionaryView ? leaf.view : undefined;
+  }
+
+  openSettings(): void {
+    const setting = (this.app as unknown as { setting: { open(): void; openTabById(id: string): void } }).setting;
+    setting.open();
+    setting.openTabById(this.manifest.id);
+  }
+
+  private async lookUpSelection(): Promise<void> {
+    const found = this.currentSelection();
+    if (!found) {
+      new Notice("Select one to six words on one line, or put the cursor on a word.");
+      return;
+    }
+    const view = await this.openView();
+    view?.lookup(found.text, found.origin, "new");
+  }
+
+  private async saveSelection(): Promise<void> {
+    const found = this.currentSelection(false);
+    if (!found) {
+      new Notice("Select one to six words on one line first.");
+      return;
+    }
+    const results = await lookupAll(this.enabledPacks(), found.text);
+    await this.personal.save(found.text, results, found.origin);
+    await this.refreshSavedIds();
+    this.refreshView();
+    new Notice(`Saved "${found.text}".`);
+  }
+
+  private addEditorMenu(menu: Menu, editor: Editor, _info: MarkdownView | MarkdownFileInfo): void {
+    const text = cleanSelection(editor.getSelection());
+    if (!text) return;
+    const origin = this.editorOrigin(editor, text);
+    menu.addItem((item) =>
+      item
+        .setTitle(`Look up "${text}"`)
+        .setIcon("book-open")
+        .onClick(async () => {
+          const view = await this.openView();
+          view?.lookup(text, origin, "new");
+        }),
+    );
+  }
+
+  // The selection in the active editor, or the word under the cursor, from the editor or from the DOM.
+  private currentSelection(allowCursorWord = true): { text: string; origin: Origin | null } | null {
+    const editor = this.app.workspace.activeEditor?.editor;
+    if (editor) {
+      const text = cleanSelection(editor.getSelection());
+      if (text) return { text, origin: this.editorOrigin(editor, text) };
+      if (!allowCursorWord) return null;
+      const cursor = editor.getCursor();
+      const word = wordAt(editor.getLine(cursor.line), cursor.ch);
+      return word ? { text: word, origin: this.editorOrigin(editor, word) } : null;
+    }
+    const sel = activeWindow.getSelection();
+    if (!sel) return null;
+    const text = cleanSelection(sel.toString());
+    if (!text) return null;
+    return { text, origin: originFromDomSelection(this.app, sel, text) };
+  }
+
+  private editorOrigin(editor: Editor, text: string): Origin | null {
+    const file = this.app.workspace.getActiveFile();
+    if (!file) return null;
+    const line = editor.getLine(editor.getCursor("from").line);
+    return { sentence: sentenceAround(line, text), sourcePath: file.path };
+  }
+
+  private async maybeAutoCheck(): Promise<void> {
+    if (!this.data.settings.autoCheckUpdates) return;
+    if (Date.now() - this.data.lastCatalogueCheck < WEEK_MS) return;
+    try {
+      const n = await this.checkCatalogue();
+      if (n > 0) new Notice(`${n} dictionary update(s) available. Open the Offline Dictionary settings to install.`);
+    } catch {
+      // Automatic checks fail quietly. The settings button shows the error.
+    }
+  }
+
+  private updateCount(): number {
+    if (!this.catalogue) return 0;
+    return this.catalogue.packs.filter((entry) => {
+      const v = this.installedVersion(entry.id);
+      return v !== undefined && compareVersions(entry.version, v) > 0;
+    }).length;
+  }
+
+  private onVaultFileChange(file: TAbstractFile): void {
+    if (file.path !== this.personal.path) return;
+    void this.refreshSavedIds().then(() => this.openDictionaryView()?.onPersonalChanged());
+  }
+}

@@ -11,6 +11,8 @@ export interface FormLookup {
 export interface DictionaryResult {
   dictionaryId: string;
   dictionaryName: string;
+  attribution?: string;
+  license?: string;
   status: "found" | "missing" | "incomplete";
   // The key that matched (may differ from the query by punctuation, possessive, separators or folding).
   key?: string;
@@ -23,7 +25,12 @@ export const INCOMPLETE_MESSAGE = "Still syncing or incomplete. Try again when t
 
 // Resolves one query in one dictionary. Stops at the first candidate key that yields entries or forms.
 export async function lookupPack(pack: Pack, query: string): Promise<DictionaryResult> {
-  const base = { dictionaryId: pack.id, dictionaryName: pack.manifest.name };
+  const base = {
+    dictionaryId: pack.id,
+    dictionaryName: pack.manifest.name,
+    attribution: pack.manifest.attribution,
+    license: pack.manifest.license,
+  };
   try {
     for (const key of candidateKeys(query)) {
       const record = await pack.getRecord(key);

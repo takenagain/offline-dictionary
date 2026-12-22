@@ -7,6 +7,8 @@ export default tseslint.config(
   { ignores: ["main.js", "node_modules/**", "coverage/**"] },
   js.configs.recommended,
   ...tseslint.configs.recommended,
+  // Obsidian's own rules, limited to TypeScript (its JSON rules do not load on this ESLint version).
+  ...obsidianmd.configs.recommended.map((c) => ({ ...c, files: ["**/*.ts"] })),
   {
     files: ["**/*.ts"],
     languageOptions: {
@@ -14,7 +16,6 @@ export default tseslint.config(
       parserOptions: { project: "./tsconfig.json" },
       globals: { ...globals.browser },
     },
-    plugins: { obsidianmd },
     rules: {
       "no-unused-vars": "off",
       "@typescript-eslint/no-unused-vars": ["error", { argsIgnorePattern: "^_" }],

@@ -34,9 +34,13 @@ export function recordFor(query: string, results: DictionaryResult[], savedOn: s
     }
   }
 
-  const direct = results.flatMap((r) => r.entries)[0];
-  const heading = direct?.w?.trim() || stripOuterPunctuation(query.trim().replace(/\s+/g, " ")) || query.trim();
-  return { heading, definitions, synonyms, quote, savedOn };
+  return { heading: headwordFor(query, results), definitions, synonyms, quote, savedOn };
+}
+
+// The word as the dictionary spells it when it has an entry, otherwise the query as typed (without outer punctuation).
+export function headwordFor(query: string, results: DictionaryResult[]): string {
+  const own = results.find((r) => r.status === "found" && r.entries.length > 0)?.entries[0]?.w?.trim();
+  return own || stripOuterPunctuation(query.trim().replace(/\s+/g, " ")) || query.trim();
 }
 
 // Own entries when the word has them, otherwise the lemma's entries (for an inflected form).

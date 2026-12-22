@@ -87,16 +87,16 @@ function parsePack(value: unknown): CataloguePack {
   };
 }
 
-function isObject(v: unknown): v is Record<string, any> {
+function isObject(v: unknown): v is Record<string, unknown> {
   return typeof v === "object" && v !== null && !Array.isArray(v);
 }
 
-function str(o: Record<string, any>, field: string): string {
+function str(o: Record<string, unknown>, field: string): string {
   const v = o[field];
   if (typeof v !== "string" || v === "") throw new CatalogueError(`${field} is missing in catalogue`);
   return v;
 }
 
-function optStr(o: Record<string, any>, field: string): string | undefined {
+function optStr(o: Record<string, unknown>, field: string): string | undefined {
   return typeof o[field] === "string" ? o[field] : undefined;
 }
