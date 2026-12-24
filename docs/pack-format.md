@@ -33,7 +33,7 @@ Each block is an array of records sorted by `k` in JavaScript string order (UTF-
 
 - `k`: the key. It is the headword after normalisation: Unicode NFC, curly and modifier apostrophes to `'`, Unicode hyphens to `-`, runs of white space to one space, trimmed, lower case.
 - `e`: entries for the word itself (optional).
-- `f`: keys of the words this one is a form of (optional).
+- `f`: keys of other entries that this one leads to (optional): the word it is a form of, another spelling, or the word it derives from.
 
 An entry has `w` (headword as written), `p` (part of speech), `i` (pronunciation), `o` (etymology), `s` (senses), `y` (synonyms) and `a` (antonyms). A sense has `d` (definition), `t` (labels), `x` (examples), `y` and `a`. Only `w`, `s` and `d` are required.
 
@@ -43,4 +43,6 @@ An entry has `w` (headword as written), `p` (part of speech), `i` (pronunciation
 
 ## Building the published packs
 
-`tools/dictionaries/build_packs.py` builds every pack and the catalogue from the Wiktionary extract at [kaikki.org](https://kaikki.org/dictionary/rawdata.html) and [Open English WordNet](https://github.com/globalwordnet/english-wordnet). The workflow `.github/workflows/dictionaries.yml` runs it once a month and replaces the files of the `dictionaries` release when a source has a newer version. GitHub pauses scheduled workflows in a repository without activity for 60 days; turn it on again in the Actions tab.
+`tools/dictionaries/build_packs.py` builds the packs that change, and the catalogue, from the Wiktionary extract at [kaikki.org](https://kaikki.org/dictionary/rawdata.html) and [Open English WordNet](https://github.com/globalwordnet/english-wordnet). The workflow `.github/workflows/dictionaries.yml` runs it once a month and replaces the files of the `dictionaries` release when a source has a newer version. GitHub pauses scheduled workflows in a repository without activity for 60 days; turn it on again in the Actions tab.
+
+The packs made from finished books and collections are built by hand, see [reference-dictionaries.md](reference-dictionaries.md).

@@ -24,6 +24,8 @@ LANGS = {
     "uk": "Ukrainian", "ur": "Urdu", "vi": "Vietnamese", "xh": "Xhosa", "zu": "Zulu",
 }
 BLOCK = 700_000  # target size of a block before compression, in bytes
+BASE_URL = "https://github.com/takenagain/offline-dictionary/releases/download/dictionaries"
+REFERENCE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "reference.json")
 LABELS = {
     "archaic", "obsolete", "dated", "historical", "informal", "slang", "colloquial", "vulgar", "derogatory", "offensive",
     "figuratively", "literary", "poetic", "formal", "rare", "uncommon", "humorous", "euphemistic", "nonstandard",
@@ -241,11 +243,17 @@ def write_pack(recs, meta, out, base_url):
     return {**entry, "url": f"{base_url}/{pid}.zip", "zipBytes": len(data), "sha256": hashlib.sha256(data).hexdigest()}
 
 
+def catalogue(packs, reference=REFERENCE):
+    """The published list: the packs built now, then the reference dictionaries that build_reference.py made."""
+    with open(reference, encoding="utf-8") as f:
+        return {"format": 1, "packs": packs + json.load(f)}
+
+
 def main():
     ap = argparse.ArgumentParser()
     for a in ("--wiktextract", "--wiktionary-version", "--oewn", "--oewn-version", "--out"):
         ap.add_argument(a, required=True)
-    ap.add_argument("--base-url", default="https://github.com/takenagain/offline-dictionary/releases/download/dictionaries")
+    ap.add_argument("--base-url", default=BASE_URL)
     ap.add_argument("--langs", default=",".join(LANGS))
     a = ap.parse_args()
     langs = [c for c in a.langs.split(",") if c]
@@ -267,7 +275,7 @@ def main():
                 "glossLanguage": "en", "version": a.wiktionary_version, "license": "CC BY-SA 4.0",
                 "attribution": "Wiktionary contributors, extracted by wiktextract (kaikki.org).",
                 "sourceUrl": "https://en.wiktionary.org/"}, a.out, a.base_url))
-    json.dump({"format": 1, "packs": packs}, open(os.path.join(a.out, "catalog.json"), "w"), ensure_ascii=False, indent=1)
+    json.dump(catalogue(packs), open(os.path.join(a.out, "catalog.json"), "w"), ensure_ascii=False, indent=1)
 
 
 if __name__ == "__main__":

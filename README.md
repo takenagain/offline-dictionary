@@ -11,7 +11,7 @@ Once a dictionary is installed, lookups work offline. The plugin works on deskto
 - **Look up a selection or a word:** run **Look up selection**. With no selection, it looks up the word under the cursor. The editor right-click menu also has `Look up "…"`.
 - **Search:** type in the search field at the top of the view. Suggestions appear as you type. Use the arrow keys and Enter to pick one, or Escape to close the list. A space and a hyphen are interchangeable while typing (`self loathing` finds `self-loathing`).
 - **Read an entry:** each enabled dictionary that has the word gets its own section, headed by its name, with numbered senses, labels, examples, and clickable synonym and antonym chips. Long sense lists show five senses and a "Show all" button. Each section ends with its attribution and licence.
-- **Inflected forms:** a form such as `ran` shows `ran: form of run` followed by the entry for `run`.
+- **Forms, spellings and derived words:** `ran` shows `ran: see run` followed by the entry for `run`. `favor` leads to `favour` in the same way, and `goodbye` to `good-bye` in the old dictionaries.
 - **Nothing found:** a phrase offers each of its words as a lookup. A single word offers nearby entries from a prefix search.
 - **History:** the back and forward arrows step through the words you looked up.
 - **Save a word:** tap the star in the header. A word saved from a highlight keeps the sentence it came from and a link to its note. A word saved from search has no quote. Tap the star again to remove it. **Save selection to personal dictionary** does the same from a command.
@@ -45,7 +45,17 @@ Nothing else is sent. There is no telemetry, and lookups never use the network. 
 - **WordNet (English):** [Open English WordNet](https://en-word.net/), CC BY 4.0. Short definitions with synonyms.
 - **Wiktionary:** English plus 35 other languages, with English definitions, from [wiktextract](https://kaikki.org/dictionary/rawdata.html), CC BY-SA 4.0. Many phrases, pronunciations and slang.
 
-They are rebuilt monthly when a source has a newer version. The format is described in [docs/pack-format.md](docs/pack-format.md), so you can build your own.
+These are rebuilt monthly when a source has a newer version.
+
+- **Concise Oxford Dictionary (1911)** and **Fowler's Modern English Usage (1926):** H. W. and F. G. Fowler, out of copyright. Read from scans by computer, so a few letters are wrong.
+- **Chambers's Twentieth Century Dictionary (1908):** out of copyright.
+- **GCIDE:** Webster's dictionary of 1913 with later additions, GPL-3.0-or-later.
+- **Roget's Thesaurus (1911)** and **Fernald's Synonyms and Antonyms (1914):** out of copyright.
+- **FOLDOC:** the Free On-line Dictionary of Computing, GFDL-1.1-or-later.
+
+These do not change. [docs/reference-dictionaries.md](docs/reference-dictionaries.md) says where they come from and how they are made. Current dictionaries of Oxford, Merriam-Webster and other publishers are missing because their licences do not allow a stored copy.
+
+The format is described in [docs/pack-format.md](docs/pack-format.md), so you can build your own.
 
 ## Where the files live
 
@@ -57,7 +67,7 @@ Because the dictionaries sit inside the plugin folder, a sync plugin that copies
 
 ## Licences of the data
 
-The plugin's code is MIT licensed (see `LICENSE`). The dictionaries are separate works, each under its own licence. Each dictionary's licence and attribution are shown in the settings and at the bottom of its section. Wiktionary-derived dictionaries are normally under CC BY-SA, so credit and share-alike apply. Read the licence line of each dictionary before you redistribute it.
+The plugin's code is MIT licensed (see `LICENSE`). The dictionaries are separate works, each under its own licence. Each dictionary's licence and attribution are shown in the settings and at the bottom of its section. Wiktionary-derived dictionaries are normally under CC BY-SA, so credit and share-alike apply. The texts of the GNU licences of GCIDE and FOLDOC are in [docs/licences](docs/licences). Read the licence line of each dictionary before you redistribute it.
 
 ## Limits
 
