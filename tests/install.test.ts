@@ -86,9 +86,9 @@ describe("checkPackZip", () => {
 
   it("accepts a zip with manifest.json and the listed blocks at the root", () => {
     const bytes = zipOf({ "manifest.json": enc(JSON.stringify(built.manifest)), ...Object.fromEntries(built.files) });
-    const { manifest, files } = checkPackZip(bytes);
-    expect(manifest.id).toBe("wiktionary-en");
-    expect([...files.keys()].sort()).toEqual(["b0000.json.gz", "b0001.json.gz", "manifest.json"]);
+    const checked = checkPackZip(bytes);
+    expect(checked.manifest.id).toBe("wiktionary-en");
+    for (const [name, data] of built.files) expect(checked.block(name)).toEqual(data);
   });
 
   it("rejects a file with a path outside the pack", () => {

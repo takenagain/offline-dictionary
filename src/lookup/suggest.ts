@@ -16,14 +16,16 @@ export function prefixVariants(query: string): string[] {
 }
 
 // Exact match first, then words with more senses (a good stand-in for how common a word is), then shorter keys, then key order.
-export async function suggest(packs: Pack[], query: string): Promise<string[]> {
+// The search ends early, without a result, once it is out of date: the user has typed on.
+export async function suggest(packs: Pack[], query: string, outdated: () => boolean = () => false): Promise<string[]> {
   const variants = prefixVariants(query);
   if (variants.length === 0) return [];
   const found = new Map<string, number>();
   for (const pack of packs) {
     for (const variant of variants) {
-      for (const record of await pack.prefixRecords(variant, SCAN_BLOCKS)) {
-        found.set(record.k, (found.get(record.k) ?? 0) + senseCount(record));
+      for await (const records of pack.prefixRecords(variant, SCAN_BLOCKS)) {
+        if (outdated()) return [];
+        for (const record of records) found.set(record.k, (found.get(record.k) ?? 0) + senseCount(record));
       }
     }
   }

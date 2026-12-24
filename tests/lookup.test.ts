@@ -166,6 +166,14 @@ describe("suggest", () => {
     expect(await suggest([many], "zz")).toHaveLength(20);
   });
 
+  it("stops reading blocks once the search is out of date", async () => {
+    const read: string[] = [];
+    const built = buildPack("many", Array.from({ length: 30 }, (_, i) => ({ k: `zz${String(i).padStart(2, "0")}` })), 5);
+    const pack = new Pack(built.manifest, async (file) => (read.push(file), built.files.get(file)!), new LruCache(8));
+    expect(await suggest([pack, pack], "zz", () => read.length >= 2)).toEqual([]);
+    expect(read).toEqual(["b0000.json.gz", "b0001.json.gz"]);
+  });
+
   it("returns nothing for a blank query", async () => {
     expect(await suggest([en], "   ")).toEqual([]);
   });

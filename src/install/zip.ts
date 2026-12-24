@@ -5,24 +5,29 @@ export class PackZipError extends Error {}
 
 export interface CheckedPack {
   manifest: PackManifest;
-  files: Map<string, Uint8Array>; // manifest.json plus every block, by file name
+  // Takes one block out of the zip. One at a time, because the largest dictionary has 50 MB of them.
+  block(file: string): Uint8Array;
 }
 
 // Validates a downloaded pack zip. Only manifest.json and the blocks the manifest lists may sit at the root.
 export function checkPackZip(bytes: Uint8Array, expectedId?: string): CheckedPack {
-  let entries: Record<string, Uint8Array>;
+  const names = new Set<string>();
+  let manifestBytes: Uint8Array | undefined;
   try {
-    entries = unzipSync(bytes);
+    manifestBytes = unzipSync(bytes, {
+      filter: ({ name }) => {
+        names.add(name);
+        return name === "manifest.json";
+      },
+    })["manifest.json"];
   } catch {
     throw new PackZipError("the download is not a valid zip file");
   }
-  const names = Object.keys(entries);
   for (const name of names) {
     if (name !== "manifest.json" && !BLOCK_FILE_PATTERN.test(name)) {
       throw new PackZipError(`unexpected file ${JSON.stringify(name)} in pack`);
     }
   }
-  const manifestBytes = entries["manifest.json"];
   if (!manifestBytes) throw new PackZipError("pack has no manifest.json");
 
   let manifest: PackManifest;
@@ -40,13 +45,8 @@ export function checkPackZip(bytes: Uint8Array, expectedId?: string): CheckedPac
   for (const name of names) {
     if (name !== "manifest.json" && !listed.has(name)) throw new PackZipError(`unexpected file ${JSON.stringify(name)} in pack`);
   }
-  const files = new Map<string, Uint8Array>([["manifest.json", manifestBytes]]);
-  for (const file of listed) {
-    const data = entries[file];
-    if (!data) throw new PackZipError(`missing block ${file}`);
-    files.set(file, data);
-  }
-  return { manifest, files };
+  for (const file of listed) if (!names.has(file)) throw new PackZipError(`missing block ${file}`);
+  return { manifest, block: (file) => unzipSync(bytes, { filter: ({ name }) => name === file })[file] };
 }
 
 export async function sha256Hex(bytes: Uint8Array): Promise<string> {

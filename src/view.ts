@@ -289,7 +289,7 @@ export class DictionaryView extends ItemView {
     const row = body.createDiv({ cls: "od-hint" });
     row.createSpan({ cls: "od-muted", text: "Nearby entries:" });
     const token = ++this.hintToken;
-    void suggest(packs, hints.prefix).then((list) => {
+    void suggest(packs, hints.prefix, () => token !== this.hintToken).then((list) => {
       if (token !== this.hintToken) return;
       if (list.length === 0) row.createSpan({ cls: "od-muted", text: " none" });
       for (const w of list) this.chip(row, w);
@@ -488,7 +488,7 @@ export class DictionaryView extends ItemView {
     }
     let list: string[];
     try {
-      list = await suggest(this.plugin.enabledPacks(), q);
+      list = await suggest(this.plugin.enabledPacks(), q, () => token !== this.suggestToken);
     } catch {
       list = [];
     }

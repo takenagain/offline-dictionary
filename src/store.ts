@@ -1,7 +1,8 @@
 import type { DataAdapter } from "obsidian";
 import { Pack } from "./pack/pack";
 import { LruCache } from "./pack/lru";
-import { PackRecord, validateManifest, type PackManifest } from "./pack/format";
+import type { Block } from "./pack/block";
+import { validateManifest, type PackManifest } from "./pack/format";
 import type { CheckedPack } from "./install/zip";
 
 // Reads and writes packs under <plugin dir>/dictionaries/<packId>/ through the vault adapter.
@@ -11,7 +12,7 @@ export class PackStore {
   constructor(
     private readonly adapter: DataAdapter,
     private readonly pluginDir: string,
-    readonly cache: LruCache<string, Promise<PackRecord[]>>,
+    readonly cache: LruCache<string, Promise<Block>>,
   ) {}
 
   get root(): string {
@@ -57,9 +58,7 @@ export class PackStore {
       if (name !== "manifest.json" && !wanted.has(name)) await this.adapter.remove(file);
     }
     for (const block of checked.manifest.blocks) {
-      const bytes = checked.files.get(block.file);
-      if (!bytes) throw new Error(`missing block ${block.file}`);
-      await this.adapter.writeBinary(`${dir}/${block.file}`, toArrayBuffer(bytes));
+      await this.adapter.writeBinary(`${dir}/${block.file}`, toArrayBuffer(checked.block(block.file)));
     }
     await this.adapter.write(manifestPath, JSON.stringify(checked.manifest, null, 2));
     this.cache.deleteMatching((key) => key.startsWith(`${id}\u0000`));

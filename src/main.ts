@@ -11,7 +11,7 @@ import { Installer } from "./install/installer";
 import { compareVersions, type Catalogue, type CataloguePack } from "./install/catalogue";
 import { mergeData, orderedIds, enabledInOrder, moveInOrder, reconcilePacks, type PluginData } from "./data";
 import { LruCache } from "./pack/lru";
-import type { PackRecord } from "./pack/format";
+import type { Block } from "./pack/block";
 import { Pack } from "./pack/pack";
 import { wordId } from "./personal/note";
 
@@ -27,13 +27,16 @@ export default class OfflineDictionaryPlugin extends Plugin {
   private installed = new Map<string, Pack>();
   private savedIds = new Set<string>();
   private lastScan = 0;
-  private readonly cache = new LruCache<string, Promise<PackRecord[]>>(16);
+  // At most about 11 MB, and nothing once the dictionary has not been used for half a minute.
+  private readonly cache = new LruCache<string, Promise<Block>>(16, 30_000);
 
   async onload(): Promise<void> {
     this.data = mergeData(await this.loadData());
     this.store = new PackStore(this.app.vault.adapter, this.manifest.dir ?? `.obsidian/plugins/${this.manifest.id}`, this.cache);
     this.installer = new Installer(this.store);
     this.personal = new PersonalDictionary(this.app, () => this.data.settings.personalPath);
+
+    this.register(() => this.cache.clear());
 
     await this.rescan();
     await this.refreshSavedIds();

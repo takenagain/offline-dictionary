@@ -27,6 +27,8 @@ A lookup reads the manifest and then only the block that can hold the word.
 
 Each block is an array of records sorted by `k` in JavaScript string order (UTF-16 code units). Keys are unique in a pack.
 
+Write a block as compact JSON (no spaces between the parts) with `k` as the first field of every record. The plugin then finds a word in the bytes of the block and parses only that record. A block whose first record has another form still works, but the plugin parses and rewrites the whole block each time it reads it.
+
 ```json
 { "k": "ran", "e": [], "f": ["run"] }
 ```

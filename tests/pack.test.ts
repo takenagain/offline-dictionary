@@ -3,13 +3,16 @@ import { gzipSync } from "fflate";
 import { buildPack, entry } from "./helpers/pack-fixture";
 import { Pack, PackIncompleteError } from "../src/pack/pack";
 import { LruCache } from "../src/pack/lru";
+import type { Block } from "../src/pack/block";
 import { validateManifest, ManifestError } from "../src/pack/format";
 
 const words = ["ant", "apple", "bee", "cat", "catalogue", "cats", "dog", "eel", "fish", "goat", "hen", "ice cream", "kiwi", "lion"];
 const records = words.map((k) => ({ k, e: [entry(k, `def of ${k}`)] }));
 
 async function keysOf(pack: Pack, prefix: string, maxBlocks: number): Promise<string[]> {
-  return (await pack.prefixRecords(prefix, maxBlocks)).map((r) => r.k);
+  const keys: string[] = [];
+  for await (const records of pack.prefixRecords(prefix, maxBlocks)) keys.push(...records.map((r) => r.k));
+  return keys;
 }
 
 function loadFrom(files: Map<string, Uint8Array>, log: string[] = []) {
@@ -66,7 +69,7 @@ describe("Pack", () => {
   });
 
   it("drops every block of one pack from the cache on request", async () => {
-    const cache = new LruCache<string, Promise<any[]>>(8);
+    const cache = new LruCache<string, Promise<Block>>(8);
     const built = buildPack("p", records, 4);
     const pack = new Pack(built.manifest, loadFrom(built.files), cache);
     await pack.getRecord("ant");
@@ -103,6 +106,15 @@ describe("Pack", () => {
     built.files.set("b0000.json.gz", gzipSync(new TextEncoder().encode("not json")).subarray(0, 12));
     const pack = new Pack(built.manifest, loadFrom(built.files), new LruCache(8));
     await expect(pack.getRecord("ant")).rejects.toBeInstanceOf(PackIncompleteError);
+  });
+
+  it("reports an incomplete pack when one record in a block is damaged", async () => {
+    const built = buildPack("p", records, 4);
+    const text = JSON.stringify(records.slice(0, 4)).replace('"def of bee"', '"def of bee');
+    built.files.set("b0000.json.gz", gzipSync(new TextEncoder().encode(text)));
+    const pack = new Pack(built.manifest, loadFrom(built.files), new LruCache(8));
+    await expect(pack.getRecord("bee")).rejects.toMatchObject({ file: "b0000.json.gz", packId: "p" });
+    await expect(keysOf(pack, "b", 1)).rejects.toBeInstanceOf(PackIncompleteError);
   });
 
   it("retries a block after it failed once", async () => {
