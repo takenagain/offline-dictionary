@@ -1,7 +1,7 @@
 {
   "id": "offline-dictionary",
   "name": "Offline Dictionary",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "minAppVersion": "1.5.0",
   "description": "Look up highlighted words in an offline dictionary in the right sidebar, and keep a personal dictionary.",
   "author": "takenagain",

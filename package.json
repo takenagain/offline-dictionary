@@ -1,6 +1,6 @@
 {
   "name": "offline-dictionary",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Offline dictionaries in the Obsidian right sidebar: highlight a word, see its entry, save words to a personal dictionary.",
   "main": "main.js",
   "type": "module",

@@ -308,7 +308,7 @@ export class DictionaryView extends ItemView {
     }
     if (result.entries.length > 0) this.renderEntries(content, result.entries, `${result.dictionaryId}|${result.key ?? query}`);
     for (const form of result.forms) {
-      content.createDiv({ cls: "od-form", text: `${result.key ?? query}: form of ${form.lemma}` });
+      content.createDiv({ cls: "od-form", text: `${result.key ?? query}: see ${form.lemma}` });
       if (form.entries.length === 0) content.createDiv({ cls: "od-muted", text: `No entry for ${form.lemma} here.` });
       else this.renderEntries(content, form.entries, `${result.dictionaryId}|${form.lemma}`);
     }
@@ -317,15 +317,16 @@ export class DictionaryView extends ItemView {
   }
 
   private renderEntries(parent: HTMLElement, entries: Entry[], groupKey: string): void {
-    const groups = new Map<string, Array<{ entry: Entry; index: number }>>();
+    // Entries without a part of speech come first and get no heading.
+    const groups = new Map<string, Array<{ entry: Entry; index: number }>>([["", []]]);
     entries.forEach((entry, index) => {
-      const pos = (entry.p ?? "").trim() || "entry";
+      const pos = (entry.p ?? "").trim();
       const list = groups.get(pos) ?? [];
       list.push({ entry, index });
       groups.set(pos, list);
     });
     for (const [pos, list] of groups) {
-      parent.createEl("h4", { cls: "od-pos", text: pos });
+      if (pos) parent.createEl("h4", { cls: "od-pos", text: pos });
       for (const { entry, index } of list) this.renderEntry(parent, entry, `${groupKey}#${index}`);
     }
   }
