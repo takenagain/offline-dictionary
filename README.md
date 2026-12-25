@@ -85,4 +85,6 @@ npm run build    # type check and esbuild, writes main.js
 npm run sample-packs   # writes tiny sample dictionaries and a catalogue to /tmp/od-packs
 ```
 
+Two TypeScript versions are installed on purpose: version 7 does the type check (`tsc`), version 6 serves ESLint, whose TypeScript parser cannot use 7 yet. The `overrides` in `package.json` let the lint plugins run on ESLint 10 and keep an old `minimatch` with security notices out; drop them when `eslint-plugin-obsidianmd` no longer needs them.
+
 The pure modules (`src/pack`, `src/lookup`, `src/personal/note.ts`, `src/install/catalogue.ts`, `src/install/zip.ts`) do not import Obsidian and have unit tests. The release workflow (`.github/workflows/release.yml`) runs on a version tag such as `0.1.0`, checks it against `manifest.json`, and attaches `main.js`, `manifest.json` and `styles.css` to the release.

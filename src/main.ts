@@ -182,7 +182,7 @@ export default class OfflineDictionaryPlugin extends Plugin {
       return;
     }
     const view = await this.openView();
-    view?.lookup(found.text, found.origin, "new");
+    void view?.lookup(found.text, found.origin, "new");
   }
 
   private async saveSelection(): Promise<void> {
@@ -208,7 +208,7 @@ export default class OfflineDictionaryPlugin extends Plugin {
         .setIcon("book-open")
         .onClick(async () => {
           const view = await this.openView();
-          view?.lookup(text, origin, "new");
+          void view?.lookup(text, origin, "new");
         }),
     );
   }

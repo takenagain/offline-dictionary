@@ -25,7 +25,7 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Compare source versions with the published catalogue
         id: versions
@@ -47,7 +47,7 @@ jobs:
           if [ "$published" = "$current" ] && [ "$FORCE" != "true" ]; then build=false; fi
           { echo "build=$build"; echo "wiktionary=$wiktionary"; echo "wordnet=$wordnet"; echo "tag=$tag"; } >> "$GITHUB_OUTPUT"
 
-      - uses: astral-sh/setup-uv@v6
+      - uses: astral-sh/setup-uv@v10.4.2
         if: steps.versions.outputs.build == 'true'
 
       - name: Download the sources
