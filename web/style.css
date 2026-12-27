@@ -1,0 +1,227 @@
+/* A concordance: every sentence is set so that the phrase falls in one column, and the marker runs down the page. */
+
+:root {
+  --paper: #f6f8fb;
+  --ink: #14213a;
+  --quiet: #55617a;
+  --rule: #ccd4e0;
+  --marker: #ffe14d;
+  --on-marker: #14213a;
+  --link: #1746b3;
+  --reading: Charter, "Bitstream Charter", "Iowan Old Style", "Palatino Linotype", Georgia, serif;
+  --interface: system-ui, sans-serif;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --paper: #0f1522;
+    --ink: #e8ecf4;
+    --quiet: #9ba8bf;
+    --rule: #2c374d;
+    --marker: #f2cf2f;
+    --on-marker: #0f1522;
+    --link: #9dbbff;
+  }
+}
+
+* {
+  box-sizing: border-box;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+body {
+  margin: 0 auto;
+  max-width: 82rem;
+  min-height: 100dvh;
+  padding: 1.5rem clamp(1rem, 4vw, 3rem);
+  display: flex;
+  flex-direction: column;
+  gap: 2.5rem;
+  background: var(--paper);
+  color: var(--ink);
+  font: 1rem/1.5 var(--interface);
+}
+
+a {
+  color: var(--link);
+  text-underline-offset: 0.2em;
+}
+
+:focus-visible {
+  outline: 3px solid var(--link);
+  outline-offset: 3px;
+}
+
+header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.25rem 1rem;
+}
+
+h1 {
+  margin: 0;
+  padding: 0 0.4rem;
+  background: var(--marker);
+  color: var(--on-marker);
+  font: 700 1.125rem/1.6 var(--reading);
+}
+
+header p,
+footer p,
+#hint,
+#status {
+  margin: 0;
+  color: var(--quiet);
+}
+
+main {
+  flex: 1;
+}
+
+label {
+  position: absolute;
+  clip-path: inset(50%);
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+}
+
+input {
+  width: 100%;
+  padding: 0.25rem 0;
+  border: 0;
+  border-bottom: 3px solid var(--ink);
+  border-radius: 0;
+  background: none;
+  color: var(--ink);
+  font: 400 clamp(1.75rem, 5.5vw, 3.75rem)/1.2 var(--reading);
+  letter-spacing: -0.015em;
+  appearance: none;
+}
+
+input::placeholder {
+  color: var(--quiet);
+  opacity: 0.6;
+}
+
+input:focus-visible {
+  outline: none;
+  border-bottom-color: var(--link);
+}
+
+#hint {
+  margin-top: 0.75rem;
+}
+
+kbd {
+  padding: 0 0.35rem;
+  border: 1px solid var(--rule);
+  border-radius: 3px;
+  font: inherit;
+}
+
+#status {
+  margin: 2.5rem 0 0.75rem;
+  min-height: 1.5rem;
+  color: var(--ink);
+  font-weight: 600;
+}
+
+#status.failed {
+  font-weight: 400;
+}
+
+#lines {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font: 1.0625rem/1.45 var(--reading);
+}
+
+#lines li {
+  padding: 0.7rem 0;
+  border-top: 1px solid var(--rule);
+  overflow-wrap: anywhere;
+}
+
+mark {
+  background: var(--marker);
+  color: var(--on-marker);
+}
+
+#lines a {
+  display: block;
+  color: var(--quiet);
+  font: 0.8125rem/1.5 var(--interface);
+}
+
+#lines a:hover {
+  color: var(--link);
+}
+
+@media (min-width: 60rem) {
+  #lines {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(max-content, auto) minmax(0, 1fr) minmax(0, 7.5rem);
+  }
+
+  #lines li {
+    display: grid;
+    grid-column: 1 / -1;
+    grid-template-columns: subgrid;
+    align-items: center;
+    padding: 0;
+  }
+
+  #lines li > * {
+    padding: 0.5rem 0.6rem;
+  }
+
+  #lines span:first-child {
+    padding-left: 0;
+    text-align: right;
+  }
+
+  /* The whole cell is marked, so the lines together make one stripe. */
+  #lines mark {
+    align-self: stretch;
+    align-content: center;
+    text-align: center;
+  }
+
+  #lines a {
+    padding-right: 0;
+    text-align: right;
+  }
+}
+
+button {
+  margin-top: 1.5rem;
+  padding: 0.6rem 1.1rem;
+  border: 2px solid var(--ink);
+  border-radius: 0;
+  background: none;
+  color: var(--ink);
+  font: 600 1rem/1.5 var(--interface);
+  cursor: pointer;
+}
+
+button:hover:enabled {
+  background: var(--ink);
+  color: var(--paper);
+}
+
+button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+footer {
+  padding-top: 1rem;
+  border-top: 1px solid var(--rule);
+  font-size: 0.875rem;
+}

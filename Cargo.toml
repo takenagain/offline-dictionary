@@ -1,0 +1,16 @@
+[workspace]
+members = ["crates/phrase-core", "crates/phrase-wasm", "crates/phrase-http", "crates/phrase-build"]
+resolver = "3"
+
+[workspace.package]
+version = "0.2.0"
+edition = "2024"
+license = "MIT"
+publish = false
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = "debuginfo"

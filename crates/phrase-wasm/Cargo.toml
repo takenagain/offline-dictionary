@@ -1,0 +1,15 @@
+[package]
+name = "phrase-wasm"
+description = "WebAssembly binding of phrase-core for the plugin and the website"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+phrase-core = { path = "../phrase-core" }
+serde_json = "1"
+wasm-bindgen = "=0.2.130"

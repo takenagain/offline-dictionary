@@ -1,0 +1,2 @@
+# Tatoeba sentence ids that stay out of the pack, one per line, with the reason after a space.
+# For sentences that somebody reported: copied from a book or a game, offensive, or wrong.

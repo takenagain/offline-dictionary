@@ -3,7 +3,7 @@ import obsidianmd from "eslint-plugin-obsidianmd";
 import globals from "globals";
 
 export default defineConfig([
-  globalIgnores(["main.js", "node_modules", "coverage"]),
+  globalIgnores(["main.js", "node_modules", "coverage", "dist", "target", "src/phrases/wasm"]),
   // Keep the file patterns of this set: some of its parts are for package.json, manifest.json and LICENSE only,
   // and applied to a source file they switch all checks off without a word.
   ...obsidianmd.configs.recommended,

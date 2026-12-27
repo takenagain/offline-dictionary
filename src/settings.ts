@@ -26,7 +26,41 @@ export class DictionarySettingTab extends PluginSettingTab {
     el.empty();
     this.renderInstalled(el);
     this.renderCatalogue(el);
+    this.renderPhrases(el);
     this.renderLookup(el);
+  }
+
+  private renderPhrases(el: HTMLElement): void {
+    new Setting(el).setName("Example sentences").setHeading();
+    const { status, manifest } = this.plugin.phrases;
+    const entry = this.plugin.phraseEntry;
+    const newer = entry && (!manifest || compareVersions(entry.version, manifest.version) > 0) ? entry : undefined;
+    const offer = newer ? `version ${newer.version} available, ${formatBytes(newer.zipBytes)}` : "";
+    const setting = new Setting(el).setName(manifest?.name ?? "Tatoeba (English)");
+    if (manifest) {
+      const parts = [`${manifest.sentences.toLocaleString()} sentences`, `version ${manifest.version}`, formatBytes(manifest.bytes), manifest.license];
+      setting.setDesc([...parts, offer].filter((x) => x !== "").join(" · "));
+    } else if (status === "incomplete") {
+      setting.setDesc(["Still syncing or incomplete. Install it again if this stays.", offer].filter((x) => x !== "").join(" "));
+    } else {
+      setting.setDesc(`Shows how a phrase is used, below its dictionary entries. ${offer || "Press Check for updates above to see if it can be downloaded."}`);
+    }
+    if (newer) setting.addButton((b) => b.setButtonText(manifest ? "Update" : "Install").setCta().onClick(() => void this.installPhrases(newer)));
+    this.fileButton(el, setting, (file) => void this.installPhrases(file));
+    if (status !== "absent") {
+      setting.addButton((b) =>
+        b.setButtonText("Remove").setWarning().onClick(async () => {
+          await this.plugin.phrases.remove();
+          this.plugin.refreshView();
+          this.render();
+        }),
+      );
+    }
+    this.renderStatus(setting, "phrases");
+  }
+
+  private async installPhrases(source: CataloguePack | File): Promise<void> {
+    await this.run("phrases", "the example sentences", (stage) => this.plugin.installer.installPhrases(source, stage));
   }
 
   private renderInstalled(el: HTMLElement): void {
@@ -147,17 +181,19 @@ export class DictionarySettingTab extends PluginSettingTab {
   }
 
   private renderInstallFromFile(el: HTMLElement): void {
+    const setting = new Setting(el).setName("Install from file").setDesc("Choose a dictionary .zip that you downloaded yourself.");
+    this.fileButton(el, setting, (file) => void this.installFile(file));
+    this.renderStatus(setting, "file");
+  }
+
+  private fileButton(el: HTMLElement, setting: Setting, use: (file: File) => void): void {
     const input = el.createEl("input", { attr: { type: "file", accept: ".zip", hidden: "" } });
     input.addEventListener("change", () => {
       const file = input.files?.[0];
       input.value = "";
-      if (file) void this.installFile(file);
+      if (file) use(file);
     });
-    const setting = new Setting(el)
-      .setName("Install from file")
-      .setDesc("Choose a dictionary .zip that you downloaded yourself.")
-      .addButton((b) => b.setButtonText("Choose zip").onClick(() => input.click()));
-    this.renderStatus(setting, "file");
+    setting.addButton((b) => b.setButtonText("Choose zip").onClick(() => input.click()));
   }
 
   private renderLookup(el: HTMLElement): void {

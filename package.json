@@ -1,6 +1,6 @@
 {
   "name": "offline-dictionary",
-  "version": "0.1.2",
+  "version": "0.2.0",
   "description": "Offline dictionaries in the Obsidian right sidebar: highlight a word, see its entry, save words to a personal dictionary.",
   "main": "main.js",
   "type": "module",
@@ -8,7 +8,11 @@
   "author": "takenagain",
   "scripts": {
     "dev": "node esbuild.config.mjs",
-    "build": "tsc --noEmit && node esbuild.config.mjs production",
+    "build:wasm": "node scripts/build-wasm.mjs",
+    "build": "npm run build:wasm && tsc --noEmit && node esbuild.config.mjs production",
+    "build:phrases": "node tools/phrases/build-pack.mjs",
+    "build:web": "npm run build:wasm && node scripts/build-web.mjs dist/phrases/tatoeba-en",
+    "preview:web": "esbuild --servedir=dist/web --serve=127.0.0.1:4180",
     "lint": "eslint .",
     "test": "vitest run",
     "sample-packs": "node scripts/make-sample-pack.mjs /tmp/od-packs"

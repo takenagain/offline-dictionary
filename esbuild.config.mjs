@@ -21,6 +21,9 @@ const context = await esbuild.context({
     "@lezer/highlight",
     "@lezer/lr",
   ],
+  // Obsidian installs main.js, manifest.json and styles.css only, so the WASM file goes into main.js.
+  loader: { ".wasm": "binary" },
+  define: { "import.meta.url": "undefined" },
   format: "cjs",
   target: "es2018",
   logLevel: "info",

@@ -1,6 +1,6 @@
 import { ItemView, setIcon, type WorkspaceLeaf } from "obsidian";
 import type OfflineDictionaryPlugin from "./main";
-import { lookupAll, nothingFoundHints, type DictionaryResult } from "./lookup/lookup";
+import { INCOMPLETE_MESSAGE, lookupAll, nothingFoundHints, type DictionaryResult } from "./lookup/lookup";
 import { suggest } from "./lookup/suggest";
 import { visibleEntries, type SortMode } from "./personal/list";
 import type { NoteEntry } from "./personal/note";
@@ -8,18 +8,27 @@ import type { Origin } from "./personal/service";
 import { headwordFor } from "./personal/summary";
 import type { Entry } from "./pack/format";
 import type { Pack } from "./pack/pack";
+import { NoWebAssemblyError, type PhraseCredit, type PhraseHit } from "./phrases/pack";
 
 export const VIEW_TYPE = "offline-dictionary-view";
 const SENSE_PREVIEW = 5;
 const SUGGEST_DELAY_MS = 120;
 const HISTORY_LIMIT = 100;
+const EXAMPLES_PER_PAGE = 10;
 
 type Tab = "lookup" | "saved";
+
+// Example sentences for a phrase. Undefined when there is no phrase pack or the query is a single word.
+type Examples =
+  | { status: "searching" }
+  | { status: "message"; text: string }
+  | { status: "found"; total: number; hits: PhraseHit[]; credit: PhraseCredit };
 
 interface Current {
   query: string;
   origin: Origin | null;
   results: DictionaryResult[];
+  examples?: Examples;
 }
 
 interface HistoryItem {
@@ -132,8 +141,34 @@ export class DictionaryView extends ItemView {
     if (mode === "new") this.pushHistory({ query: q, origin });
     this.current = { query: q, origin, results };
     this.expanded.clear();
+    if (this.plugin.phrases.status !== "absent" && q.includes(" ")) {
+      this.current.examples = { status: "searching" };
+      void this.loadExamples(this.current);
+    }
     this.renderAll();
     if (mode !== "refresh") this.bodyEl.scrollTop = 0;
+  }
+
+  // The dictionary entries are on screen already. Whatever happens here changes the Examples section only.
+  private async loadExamples(current: Current): Promise<void> {
+    const before = current.examples?.status === "found" ? current.examples.hits : [];
+    try {
+      const answer = await this.plugin.phrases.search(current.query, EXAMPLES_PER_PAGE, before.length);
+      current.examples =
+        "error" in answer
+          ? { status: "message", text: answer.error }
+          : { status: "found", ...answer, hits: [...before, ...answer.hits] };
+    } catch (err) {
+      const text =
+        err instanceof NoWebAssemblyError
+          ? "Example sentences need WebAssembly, which is off on this device. Lockdown Mode turns it off. Dictionaries still work."
+          : INCOMPLETE_MESSAGE;
+      current.examples = { status: "message", text };
+    }
+    if (this.current !== current) return;
+    const top = this.bodyEl.scrollTop;
+    this.renderBody();
+    this.bodyEl.scrollTop = top;
   }
 
   private buildDom(): void {
@@ -250,11 +285,13 @@ export class DictionaryView extends ItemView {
     if (installed === 0) {
       body.createDiv({ cls: "od-empty", text: "No dictionaries installed yet. Install one in the settings to start looking up words." });
       this.settingsButton(body, "Open dictionary settings");
+      this.renderExamples(body);
       return;
     }
     if (enabled.length === 0) {
       body.createDiv({ cls: "od-empty", text: "All dictionaries are turned off. Turn one on in the settings." });
       this.settingsButton(body, "Open dictionary settings");
+      this.renderExamples(body);
       return;
     }
     if (!this.current) {
@@ -269,6 +306,51 @@ export class DictionaryView extends ItemView {
     if (missing.length > 0 && missing.length < results.length) {
       body.createDiv({ cls: "od-muted", text: `No entry in: ${missing.map((r) => r.dictionaryName).join(", ")}.` });
     }
+    this.renderExamples(body);
+  }
+
+  private renderExamples(body: HTMLElement): void {
+    const current = this.current;
+    const examples = current?.examples;
+    if (!current || !examples) return;
+    const section = body.createEl("details", { cls: "od-section od-examples" });
+    section.open = true;
+    section.createEl("summary", { cls: "od-section-title", text: "Example sentences" });
+    const content = section.createDiv({ cls: "od-section-body" });
+    if (examples.status === "searching") {
+      content.createDiv({ cls: "od-muted", text: "Searching…" });
+      return;
+    }
+    if (examples.status === "message") {
+      content.createDiv({ cls: "od-message", text: examples.text });
+      return;
+    }
+    const { total, hits, credit } = examples;
+    if (total === 0) {
+      content.createDiv({ cls: "od-muted", text: `No sentence has "${current.query}". A * stands for any one word.` });
+    } else {
+      content.createDiv({ cls: "od-muted", text: total === 1 ? "1 sentence" : `${total.toLocaleString()} sentences` });
+      const list = content.createEl("ul", { cls: "od-hits" });
+      for (const hit of hits) this.renderHit(list, hit);
+    }
+    if (hits.length < total) {
+      const more = content.createEl("button", { cls: "od-show-all", text: "Show more sentences", attr: { type: "button" } });
+      more.addEventListener("click", () => {
+        more.disabled = true;
+        void this.loadExamples(current);
+      });
+    }
+    const line = section.createDiv({ cls: "od-attribution", text: `${credit.attribution} ` });
+    line.createEl("a", { text: credit.license, href: credit.licenseUrl });
+  }
+
+  private renderHit(list: HTMLElement, hit: PhraseHit): void {
+    const li = list.createEl("li");
+    const [start, end] = hit.range;
+    li.appendText(hit.text.slice(0, start));
+    li.createEl("mark", { text: hit.text.slice(start, end) });
+    li.appendText(hit.text.slice(end));
+    li.createEl("a", { cls: "od-source", text: hit.author, href: hit.source, attr: { "aria-label": `Sentence by ${hit.author} on Tatoeba` } });
   }
 
   private settingsButton(parent: HTMLElement, label: string): void {

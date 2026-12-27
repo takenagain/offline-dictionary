@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; connect-src 'self'; img-src data:; base-uri 'none'; form-action 'none'" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="referrer" content="no-referrer" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="description" content="Type a phrase and read it in real sentences." />
+    <title>Kept Company</title>
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='%2314213a' d='M0 0h16v16H0z'/%3E%3Cpath fill='%23ffe14d' d='M6 0h5v16H6z'/%3E%3C/svg%3E" />
+    <link rel="stylesheet" href="style.css" />
+    <script type="module" src="app.js"></script>
+  </head>
+  <body>
+    <header>
+      <h1>Kept Company</h1>
+      <p>Type a phrase and see the words it keeps company with, in real sentences.</p>
+    </header>
+    <main>
+      <form role="search">
+        <label for="phrase">Phrase</label>
+        <input id="phrase" type="search" placeholder="enjoy your time off" maxlength="200" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="search" aria-describedby="hint" autofocus />
+        <p id="hint">Put <kbd>*</kbd> where any one word may stand. Try <a href="#q=enjoy%20your%20*">enjoy your *</a>, <a href="#q=*%20of%20thumb">* of thumb</a> or <a href="#q=as%20*%20as%20a">as * as a</a>.</p>
+      </form>
+      <p id="status" role="status"></p>
+      <ol id="lines"></ol>
+      <button id="more" type="button" hidden>Show more sentences</button>
+    </main>
+    <footer>
+      <p id="credit" hidden></p>
+      <p>The search runs in your browser. Sentences are written by volunteers, so read them as examples and not as rules.</p>
+    </footer>
+    <noscript>This page needs JavaScript and WebAssembly to search.</noscript>
+  </body>
+</html>

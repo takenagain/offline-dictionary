@@ -1,0 +1,13 @@
+[package]
+name = "phrase-build"
+description = "Builds the Tatoeba English phrase pack"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+miniz_oxide = "0.8"
+phrase-core = { path = "../phrase-core" }
+serde = "1"
+serde_json = "1"

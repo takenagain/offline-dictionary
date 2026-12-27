@@ -3,3 +3,7 @@ main.js
 coverage/
 *.log
 __pycache__/
+target/
+dist/
+src/phrases/wasm/
+data/

@@ -7,6 +7,8 @@ import { lookupAll } from "./lookup/lookup";
 import { cleanSelection, sentenceAround, wordAt } from "./lookup/selection";
 import { originFromDomSelection } from "./origin";
 import { PackStore } from "./store";
+import { PhraseStore } from "./phrases/store";
+import phraseWasm from "./phrases/wasm/phrase_bg.wasm";
 import { Installer } from "./install/installer";
 import { compareVersions, type Catalogue, type CataloguePack } from "./install/catalogue";
 import { mergeData, orderedIds, enabledInOrder, moveInOrder, reconcilePacks, type PluginData } from "./data";
@@ -21,8 +23,10 @@ const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
 export default class OfflineDictionaryPlugin extends Plugin {
   data: PluginData = mergeData({});
   catalogue: Catalogue | undefined;
+  phraseEntry: CataloguePack | undefined;
   personal!: PersonalDictionary;
   installer!: Installer;
+  phrases!: PhraseStore;
   private store!: PackStore;
   private installed = new Map<string, Pack>();
   private savedIds = new Set<string>();
@@ -32,11 +36,14 @@ export default class OfflineDictionaryPlugin extends Plugin {
 
   async onload(): Promise<void> {
     this.data = mergeData(await this.loadData());
-    this.store = new PackStore(this.app.vault.adapter, this.manifest.dir ?? `.obsidian/plugins/${this.manifest.id}`, this.cache);
-    this.installer = new Installer(this.store);
+    const pluginDir = this.manifest.dir ?? `.obsidian/plugins/${this.manifest.id}`;
+    this.store = new PackStore(this.app.vault.adapter, pluginDir, this.cache);
+    this.phrases = new PhraseStore(this.app.vault.adapter, pluginDir, phraseWasm);
+    this.installer = new Installer(this.store, this.phrases);
     this.personal = new PersonalDictionary(this.app, () => this.data.settings.personalPath);
 
     this.register(() => this.cache.clear());
+    this.register(() => this.phrases.close());
 
     await this.rescan();
     await this.refreshSavedIds();
@@ -92,13 +99,19 @@ export default class OfflineDictionaryPlugin extends Plugin {
     return this.catalogue?.packs.find((p) => p.id === id);
   }
 
-  // Rescans the dictionaries folder. Packs that arrived through sync appear here without any action.
+  // Rescans the dictionaries folder and the phrase pack. Packs that arrived through sync appear here without any action.
   async rescan(): Promise<void> {
     this.lastScan = Date.now();
     this.installed = await this.store.scan();
     const before = JSON.stringify(this.data);
     this.data = reconcilePacks(this.data, [...this.installed.keys()]);
     if (JSON.stringify(this.data) !== before) await this.saveData(this.data);
+    try {
+      await this.phrases.scan();
+    } catch (err) {
+      // Dictionaries must work whatever is wrong with the phrase pack.
+      console.error("Offline Dictionary: could not read the phrase pack", err);
+    }
   }
 
   // Lookups call this, so a dictionary that a sync delivers while Obsidian runs is used without a restart.
@@ -136,7 +149,10 @@ export default class OfflineDictionaryPlugin extends Plugin {
 
   // Downloads the catalogue. Returns how many installed dictionaries have a newer version.
   async checkCatalogue(): Promise<number> {
-    this.catalogue = await this.installer.fetchCatalogue(this.data.settings.catalogueUrl);
+    const url = this.data.settings.catalogueUrl;
+    this.catalogue = await this.installer.fetchCatalogue(url);
+    // A catalogue of dictionaries alone is fine.
+    this.phraseEntry = await this.installer.fetchPhraseEntry(url).catch(() => undefined);
     this.data.lastCatalogueCheck = Date.now();
     await this.saveData(this.data);
     this.refreshView();
