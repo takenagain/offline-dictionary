@@ -16,7 +16,7 @@ const more = byId<HTMLButtonElement>("more");
 const credit = byId("credit");
 
 let pack: Promise<PhrasePack> | undefined;
-let shown = "";
+let shown: string | undefined = "";
 let turn = 0;
 let typing = 0;
 
@@ -88,11 +88,21 @@ function count(total: number): string {
 
 function line(hit: PhraseHit): HTMLLIElement {
   const [start, end] = hit.range;
-  const piece = (tag: "span" | "mark", text: string): HTMLElement => Object.assign(document.createElement(tag), { textContent: text });
+  // Quotation marks, commas and full stops stay with the phrase when it stands in a column of its own.
+  const before = hit.text.slice(0, start).search(/\S*$/);
+  const after = end + hit.text.slice(end).search(/\s|$/);
+  const span = (...content: (string | Node)[]): HTMLElement => {
+    const el = document.createElement("span");
+    el.append(...content);
+    return el;
+  };
+  const mark = Object.assign(document.createElement("mark"), { textContent: hit.text.slice(start, end) });
   const source = Object.assign(document.createElement("a"), { href: hit.source, textContent: hit.author });
   source.setAttribute("aria-label", `Sentence by ${hit.author} on Tatoeba`);
+  const phrase = span(hit.text.slice(before, start), mark, hit.text.slice(end, after));
+  phrase.className = "phrase";
   const li = document.createElement("li");
-  li.append(piece("span", hit.text.slice(0, start)), piece("mark", hit.text.slice(start, end)), piece("span", hit.text.slice(end)), source);
+  li.append(span(hit.text.slice(0, before)), phrase, span(hit.text.slice(after)), source);
   return li;
 }
 
@@ -119,9 +129,9 @@ input.addEventListener("input", () => {
 form.addEventListener("submit", (event) => {
   event.preventDefault();
   // Pressing Enter asks again, also after a failure.
-  shown = "";
+  shown = undefined;
   fromInput(true);
 });
-more.addEventListener("click", () => void search(shown, lines.childElementCount));
+more.addEventListener("click", () => void search(shown ?? "", lines.childElementCount));
 window.addEventListener("hashchange", fromAddress);
 fromAddress();

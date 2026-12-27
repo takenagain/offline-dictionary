@@ -19,10 +19,23 @@ jobs:
           node-version: 24
           cache: npm
 
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - uses: Swatinem/rust-cache@v2
+
+      # scripts/build-wasm.mjs needs the wasm-bindgen program in the version of Cargo.lock.
+      - name: Install wasm-bindgen
+        run: |
+          version=$(awk '$0 == "name = \"wasm-bindgen\"" { getline; gsub(/[^0-9.]/, ""); print }' Cargo.lock)
+          cargo install wasm-bindgen-cli --version "$version" --locked
+
       - run: npm ci
+      # The build comes first: lint and tests need the generated src/phrases/wasm.
+      - run: npm run build
       - run: npm run lint
       - run: npm test
-      - run: npm run build
+      - run: cargo test --locked
 
       - name: Check the tag matches manifest.json
         run: |

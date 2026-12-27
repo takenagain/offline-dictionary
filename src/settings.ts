@@ -35,11 +35,11 @@ export class DictionarySettingTab extends PluginSettingTab {
     const { status, manifest } = this.plugin.phrases;
     const entry = this.plugin.phraseEntry;
     const newer = entry && (!manifest || compareVersions(entry.version, manifest.version) > 0) ? entry : undefined;
-    const offer = newer ? `version ${newer.version} available, ${formatBytes(newer.zipBytes)}` : "";
+    const offer = newer ? `Version ${newer.version} is available, ${formatBytes(newer.zipBytes)}.` : "";
     const setting = new Setting(el).setName(manifest?.name ?? "Tatoeba (English)");
     if (manifest) {
       const parts = [`${manifest.sentences.toLocaleString()} sentences`, `version ${manifest.version}`, formatBytes(manifest.bytes), manifest.license];
-      setting.setDesc([...parts, offer].filter((x) => x !== "").join(" · "));
+      setting.setDesc([parts.join(" · "), offer].filter((x) => x !== "").join(". "));
     } else if (status === "incomplete") {
       setting.setDesc(["Still syncing or incomplete. Install it again if this stays.", offer].filter((x) => x !== "").join(" "));
     } else {

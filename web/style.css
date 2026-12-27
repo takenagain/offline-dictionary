@@ -187,7 +187,9 @@ mark {
   }
 
   /* The whole cell is marked, so the lines together make one stripe. */
-  #lines mark {
+  #lines .phrase {
+    background: var(--marker);
+    color: var(--on-marker);
     align-self: stretch;
     align-content: center;
     text-align: center;

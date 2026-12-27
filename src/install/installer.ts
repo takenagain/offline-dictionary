@@ -28,7 +28,8 @@ export class Installer {
   }
 
   async installPhrases(source: CataloguePack | File, stage: (s: InstallStage) => void): Promise<void> {
-    const bytes = source instanceof File ? new Uint8Array(await source.arrayBuffer()) : await this.download(source, stage);
+    // Not instanceof: the settings can be a window of their own, with its own File class.
+    const bytes = "arrayBuffer" in source ? new Uint8Array(await source.arrayBuffer()) : await this.download(source, stage);
     stage("Checking");
     const zip = openPhraseZip(bytes);
     stage("Installing");

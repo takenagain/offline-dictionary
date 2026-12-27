@@ -3,13 +3,13 @@ import obsidianmd from "eslint-plugin-obsidianmd";
 import globals from "globals";
 
 export default defineConfig([
-  globalIgnores(["main.js", "node_modules", "coverage", "dist", "target", "src/phrases/wasm"]),
+  globalIgnores(["main.js", "node_modules", "coverage", "dist", "target", "src/phrases/wasm", "tools/device-test/plugin"]),
   // Keep the file patterns of this set: some of its parts are for package.json, manifest.json and LICENSE only,
   // and applied to a source file they switch all checks off without a word.
   ...obsidianmd.configs.recommended,
   {
     languageOptions: {
-      parserOptions: { projectService: { allowDefaultProject: ["*.mjs", "scripts/*.mjs"] } },
+      parserOptions: { projectService: { allowDefaultProject: ["*.mjs", "scripts/*.mjs", "tools/phrases/*.mjs", "tools/device-test/*.mjs"] } },
     },
   },
   {
@@ -27,7 +27,7 @@ export default defineConfig([
     },
   },
   {
-    files: ["scripts/**/*.mjs", "*.mjs", "tests/**/*.ts"],
+    files: ["scripts/**/*.mjs", "tools/**/*.mjs", "*.mjs", "tests/**/*.ts"],
     languageOptions: { globals: { ...globals.node } },
   },
   {
@@ -42,7 +42,7 @@ export default defineConfig([
   },
   {
     // Programs for the computer of the developer, not part of the plugin.
-    files: ["scripts/**/*.mjs"],
+    files: ["scripts/**/*.mjs", "tools/**/*.mjs"],
     rules: { "obsidianmd/no-nodejs-modules": "off", "obsidianmd/rule-custom-message": "off" },
   },
 ]);

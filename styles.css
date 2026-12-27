@@ -239,8 +239,9 @@
   user-select: text;
 }
 
+/* Obsidian 1.16 renamed the variable. */
 .od-hits mark {
-  background: var(--text-highlight-bg);
+  background: var(--highlight-background, var(--text-highlight-bg));
   color: inherit;
 }
 

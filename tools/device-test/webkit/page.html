@@ -1,0 +1,86 @@
+<!doctype html>
+<meta charset="utf-8">
+<script>
+// Starts the built main.js the way Obsidian does, as a function in window.eval, with a small stand-in for Obsidian.
+// The stand-in has the file adapter and what onload() calls. The plugin itself is the real one.
+window.test = async () => {
+  const lines = [];
+  const check = (name, ok, detail = "") => lines.push(`- ${ok ? "pass" : "FAIL"}: ${name}${detail ? ` (${detail})` : ""}`);
+  const files = (what, path) => webkit.messageHandlers.files.postMessage({ do: what, path });
+  const list = async (path) => {
+    const entries = await files("list", path);
+    const pick = (folder) => entries.filter((e) => Boolean(e[1]) === folder).map((e) => `${path}/${e[0]}`);
+    return { files: pick(false), folders: pick(true) };
+  };
+  const readBinary = async (path) => {
+    const text = atob(await files("read", path));
+    const bytes = new Uint8Array(text.length);
+    for (let i = 0; i < text.length; i++) bytes[i] = text.charCodeAt(i);
+    return bytes.buffer;
+  };
+  const read = async (path) => new TextDecoder().decode(await readBinary(path));
+  const exists = async (path) => {
+    const at = path.lastIndexOf("/");
+    return files("list", path.slice(0, at)).then((entries) => entries.some((e) => e[0] === path.slice(at + 1)), () => false);
+  };
+
+  const nothing = () => new Proxy({}, { get: () => () => undefined });
+  const saved = [];
+  class Plugin {
+    constructor(app, manifest) { Object.assign(this, { app, manifest }); }
+    async loadData() { return null; }
+    async saveData(data) { saved.push(data); }
+    register() {} registerView() {} registerEvent() {} registerDomEvent() {}
+    addRibbonIcon() {} addSettingTab() {} addCommand() {}
+  }
+  const obsidian = new Proxy({ Plugin, normalizePath: (path) => path }, { get: (known, name) => known[name] ?? class {} });
+  const dir = ".obsidian/plugins/offline-dictionary";
+  const app = {
+    vault: { adapter: { exists, list, read, readBinary }, on: nothing, getAbstractFileByPath: () => null, getFileByPath: () => null },
+    workspace: { on: nothing, onLayoutReady() {} },
+    metadataCache: { on: nothing },
+  };
+
+  try {
+    const code = await read(`${dir}/main.js`);
+    const module = { exports: {} };
+    let start = performance.now();
+    window.eval(`(function anonymous(require,module,exports){${code}\n})`)(() => obsidian, module, module.exports);
+    const plugin = new module.exports.default(app, { ...JSON.parse(await read(`${dir}/manifest.json`)), dir });
+    await plugin.onload();
+    lines.push(`- ${navigator.userAgent}, WebAssembly: ${typeof WebAssembly === "undefined" ? "no" : "yes"}`);
+    check("the plugin starts", true, `${(performance.now() - start).toFixed(0)} ms`);
+
+    const dictionary = async () => JSON.stringify(await plugin.enabledPacks()[0].getRecord("run")).includes("move fast on foot");
+    check("dictionary lookup", await dictionary());
+    check("the phrase pack is complete", plugin.phrases.status === "ready", plugin.phrases.status);
+
+    const expected = JSON.parse(await read(".obsidian/plugins/phrase-device-test/expected.json"));
+    if (typeof WebAssembly === "undefined") {
+      const message = await plugin.phrases.search(...expected[0].question).then(() => "an answer", (err) => err.message);
+      check("a phrase search says why it cannot work", message === "WebAssembly is not available", message);
+    } else {
+      const first = [], again = [];
+      let same = 0;
+      for (const { question, answer } of expected) {
+        // Starts the pack again, so that every file comes from storage.
+        plugin.phrases.close();
+        start = performance.now();
+        const got = JSON.stringify(await plugin.phrases.search(...question));
+        first.push(performance.now() - start);
+        start = performance.now();
+        await plugin.phrases.search(...question);
+        again.push(performance.now() - start);
+        if (got === answer) same++;
+        else check(`answer to ${JSON.stringify(question)}`, false, got.slice(0, 200));
+      }
+      const span = (times) => `${Math.min(...times).toFixed(0)} to ${Math.max(...times).toFixed(0)} ms`;
+      check("answers equal those of the HTTP service", same === expected.length, `${same} of ${expected.length}; first ${span(first)}, repeat ${span(again)}`);
+    }
+    check("dictionary lookup afterwards", await dictionary());
+  } catch (err) {
+    check("the test ran to its end", false, `${err}\n${err?.stack ?? ""}`);
+  }
+  return lines.join("\n");
+};
+</script>

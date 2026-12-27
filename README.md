@@ -11,6 +11,7 @@ Once a dictionary is installed, lookups work offline. The plugin works on deskto
 - **Look up a selection or a word:** run **Look up selection**. With no selection, it looks up the word under the cursor. The editor right-click menu also has `Look up "…"`.
 - **Search:** type in the search field at the top of the view. Suggestions appear as you type. Use the arrow keys and Enter to pick one, or Escape to close the list. A space and a hyphen are interchangeable while typing (`self loathing` finds `self-loathing`).
 - **Read an entry:** each enabled dictionary that has the word gets its own section, headed by its name, with numbered senses, labels, examples, and clickable synonym and antonym chips. Long sense lists show five senses and a "Show all" button. Each section ends with its attribution and licence.
+- **Example sentences:** with the example sentences installed, the bottom of the view shows how the phrase is used, with the phrase marked. Each sentence links to its page on Tatoeba and names its author. `*` stands for any one word: `enjoy your *`.
 - **Forms, spellings and derived words:** `ran` shows `ran: see run` followed by the entry for `run`. `favor` leads to `favour` in the same way, and `goodbye` to `good-bye` in the old dictionaries.
 - **Nothing found:** a phrase offers each of its words as a lookup. A single word offers nearby entries from a prefix search.
 - **History:** the back and forward arrows step through the words you looked up.
@@ -27,6 +28,7 @@ Open **Settings → Offline Dictionary**.
 - **Catalogue URL:** where the catalogue file is. The default is `https://github.com/takenagain/offline-dictionary/releases/download/dictionaries/catalog.json`.
 - **Check for updates weekly:** off by default. When on, the catalogue is downloaded at most once a week, when Obsidian starts.
 - **Install from file:** installs a dictionary `.zip` that you downloaded yourself.
+- **Example sentences:** installs, updates or removes the sentences. They are a separate download of 44 MB, and the dictionaries do not need them.
 - **Look up highlighted text** and **Personal dictionary file** (default `Personal dictionary.md` in the vault root).
 
 Installing a dictionary replaces an older copy of the same dictionary. The new version is checked against the catalogue's SHA-256 checksum before anything is written, and the manifest must be valid. The files are written in one order: blocks first, then the manifest. A dictionary whose blocks are missing or damaged (for example while sync is still copying them) shows "Still syncing or incomplete" in its own section. The other dictionaries keep working.
@@ -35,8 +37,8 @@ Installing a dictionary replaces an older copy of the same dictionary. The new v
 
 The plugin makes network requests only in these cases:
 
-1. You press **Check for updates**, or the weekly check runs (only if you turned it on). The plugin downloads the catalogue file from the catalogue URL.
-2. You press **Install** or **Update**. The plugin downloads that dictionary's `.zip` from the URL listed in the catalogue.
+1. You press **Check for updates**, or the weekly check runs (only if you turned it on). The plugin downloads the catalogue file from the catalogue URL, and `phrases.json` from the same folder.
+2. You press **Install** or **Update**. The plugin downloads that `.zip` from the URL listed in the catalogue.
 
 Nothing else is sent. There is no telemetry, and lookups never use the network. The catalogue and the dictionary download are plain HTTPS requests to the URLs you see in the settings.
 
@@ -57,9 +59,18 @@ These do not change. [docs/reference-dictionaries.md](docs/reference-dictionarie
 
 The format is described in [docs/pack-format.md](docs/pack-format.md), so you can build your own.
 
+## Example sentences
+
+About 1.5 million English sentences from [Tatoeba](https://tatoeba.org/), CC BY 2.0 FR, written by volunteers who say that English is their native language. Read them as examples and not as rules.
+
+The search needs WebAssembly. An iPhone or iPad in Lockdown Mode has none; the view then says so, and the dictionaries work as always.
+
+The same search also runs as a website and as an HTTP service. [docs/sentence-search.md](docs/sentence-search.md) says how to build, install, run and roll back all of it. The format is in [docs/phrase-pack-format.md](docs/phrase-pack-format.md).
+
 ## Where the files live
 
 - **Dictionaries:** `.obsidian/plugins/offline-dictionary/dictionaries/<dictionary-id>/`, one folder per dictionary, holding `manifest.json` and compressed block files.
+- **Example sentences:** `.obsidian/plugins/offline-dictionary/phrases/tatoeba-en/<version>/`.
 - **Settings, enabled flags and order:** `.obsidian/plugins/offline-dictionary/data.json`.
 - **Personal dictionary:** an ordinary Markdown note, `Personal dictionary.md` by default. You can edit it by hand. Your own text is kept as it is when the plugin saves or removes a word. Removing a word that has text you wrote asks first.
 
@@ -67,7 +78,7 @@ Because the dictionaries sit inside the plugin folder, a sync plugin that copies
 
 ## Licences of the data
 
-The plugin's code is MIT licensed (see `LICENSE`). The dictionaries are separate works, each under its own licence. Each dictionary's licence and attribution are shown in the settings and at the bottom of its section. Wiktionary-derived dictionaries are normally under CC BY-SA, so credit and share-alike apply. The texts of the GNU licences of GCIDE and FOLDOC are in [docs/licences](docs/licences). Read the licence line of each dictionary before you redistribute it.
+The plugin's code is MIT licensed (see `LICENSE`). The dictionaries are separate works, each under its own licence. Each dictionary's licence and attribution are shown in the settings and at the bottom of its section. Wiktionary-derived dictionaries are normally under CC BY-SA, so credit and share-alike apply. The example sentences are under CC BY 2.0 FR: name the author of a sentence that you reuse. The texts of the GNU licences of GCIDE and FOLDOC are in [docs/licences](docs/licences). Read the licence line of each dictionary before you redistribute it.
 
 ## Limits
 
@@ -79,12 +90,15 @@ The plugin's code is MIT licensed (see `LICENSE`). The dictionaries are separate
 
 ```
 npm install
+npm run build    # Rust to WebAssembly, type check and esbuild, writes main.js
 npm run lint     # ESLint with the Obsidian rules
 npm test         # Vitest, for the pure modules
-npm run build    # type check and esbuild, writes main.js
+cargo test       # the search, the pack builder and the HTTP service
 npm run sample-packs   # writes tiny sample dictionaries and a catalogue to /tmp/od-packs
 ```
 
+The build needs stable Rust with the target `wasm32-unknown-unknown` and `wasm-bindgen-cli`, see [docs/sentence-search.md](docs/sentence-search.md). Run it once before the lint and the tests, which use the generated `src/phrases/wasm`.
+
 Two TypeScript versions are installed on purpose: version 7 does the type check (`tsc`), version 6 serves ESLint, whose TypeScript parser cannot use 7 yet. The `overrides` in `package.json` let the lint plugins run on ESLint 10 and keep an old `minimatch` with security notices out; drop them when `eslint-plugin-obsidianmd` no longer needs them.
 
-The pure modules (`src/pack`, `src/lookup`, `src/personal/note.ts`, `src/install/catalogue.ts`, `src/install/zip.ts`) do not import Obsidian and have unit tests. The release workflow (`.github/workflows/release.yml`) runs on a version tag such as `0.1.0`, checks it against `manifest.json`, and attaches `main.js`, `manifest.json` and `styles.css` to the release.
+The pure modules (`src/pack`, `src/lookup`, `src/phrases`, `src/personal/note.ts`, `src/install/catalogue.ts`, `src/install/zip.ts`) do not import Obsidian and have unit tests. The release workflow (`.github/workflows/release.yml`) runs on a version tag such as `0.1.0`, checks it against `manifest.json`, and attaches `main.js`, `manifest.json` and `styles.css` to the release.

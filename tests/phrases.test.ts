@@ -130,7 +130,7 @@ describe("installing", () => {
 
   it("refuses a zip with other files, missing files or no pack in it", () => {
     const text = new TextEncoder().encode("{}");
-    const { "users.bin": _, ...short } = december;
+    const short = Object.fromEntries(Object.entries(december).filter(([name]) => name !== "users.bin"));
     expect(() => openPhraseZip(zipOf({ ...december, "../main.js": text }))).toThrow(/unexpected file/);
     expect(() => openPhraseZip(zipOf(short))).toThrow(/no users.bin/);
     expect(() => openPhraseZip(zipOf({ "manifest.json": text }))).toThrow(/not a phrase pack/);
