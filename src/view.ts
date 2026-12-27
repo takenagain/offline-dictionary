@@ -8,7 +8,8 @@ import type { Origin } from "./personal/service";
 import { headwordFor } from "./personal/summary";
 import type { Entry } from "./pack/format";
 import type { Pack } from "./pack/pack";
-import { NoWebAssemblyError, type PhraseCredit, type PhraseHit } from "./phrases/pack";
+import { creditLinks, NoWebAssemblyError, type PhraseCredit, type PhraseHit } from "./phrases/pack";
+import type { PhraseStore } from "./phrases/store";
 
 export const VIEW_TYPE = "offline-dictionary-view";
 const SENSE_PREVIEW = 5;
@@ -18,7 +19,7 @@ const EXAMPLES_PER_PAGE = 10;
 
 type Tab = "lookup" | "saved";
 
-// Example sentences for a phrase. Undefined when there is no phrase pack or the query is a single word.
+// Example sentences of one source.
 type Examples =
   | { status: "searching" }
   | { status: "message"; text: string }
@@ -28,7 +29,8 @@ interface Current {
   query: string;
   origin: Origin | null;
   results: DictionaryResult[];
-  examples?: Examples;
+  // Of each installed source. Empty when the query is a single word.
+  examples: Map<PhraseStore, Examples>;
 }
 
 interface HistoryItem {
@@ -139,22 +141,22 @@ export class DictionaryView extends ItemView {
     }
     if (token !== this.lookupToken) return;
     if (mode === "new") this.pushHistory({ query: q, origin });
-    this.current = { query: q, origin, results };
+    const sources = q.includes(" ") ? this.plugin.phrases.filter((store) => store.status !== "absent") : [];
+    this.current = { query: q, origin, results, examples: new Map(sources.map((store) => [store, { status: "searching" }])) };
     this.expanded.clear();
-    if (this.plugin.phrases.status !== "absent" && q.includes(" ")) {
-      this.current.examples = { status: "searching" };
-      void this.loadExamples(this.current);
-    }
+    for (const store of sources) void this.loadExamples(this.current, store);
     this.renderAll();
     if (mode !== "refresh") this.bodyEl.scrollTop = 0;
   }
 
-  // The dictionary entries are on screen already. Whatever happens here changes the Examples section only.
-  private async loadExamples(current: Current): Promise<void> {
-    const before = current.examples?.status === "found" ? current.examples.hits : [];
+  // The dictionary entries are on screen already. Whatever happens here changes the section of this source only.
+  private async loadExamples(current: Current, store: PhraseStore): Promise<void> {
+    const shown = current.examples.get(store);
+    const before = shown?.status === "found" ? shown.hits : [];
+    let examples: Examples;
     try {
-      const answer = await this.plugin.phrases.search(current.query, EXAMPLES_PER_PAGE, before.length);
-      current.examples =
+      const answer = await store.search(current.query, EXAMPLES_PER_PAGE, before.length);
+      examples =
         "error" in answer
           ? { status: "message", text: answer.error }
           : { status: "found", ...answer, hits: [...before, ...answer.hits] };
@@ -163,8 +165,9 @@ export class DictionaryView extends ItemView {
         err instanceof NoWebAssemblyError
           ? "Example sentences need WebAssembly, which is off on this device. Lockdown Mode turns it off. Dictionaries still work."
           : INCOMPLETE_MESSAGE;
-      current.examples = { status: "message", text };
+      examples = { status: "message", text };
     }
+    current.examples.set(store, examples);
     if (this.current !== current) return;
     const top = this.bodyEl.scrollTop;
     this.renderBody();
@@ -311,11 +314,13 @@ export class DictionaryView extends ItemView {
 
   private renderExamples(body: HTMLElement): void {
     const current = this.current;
-    const examples = current?.examples;
-    if (!current || !examples) return;
+    if (current) for (const [store, examples] of current.examples) this.renderExamplesOf(body, current, store, examples);
+  }
+
+  private renderExamplesOf(body: HTMLElement, current: Current, store: PhraseStore, examples: Examples): void {
     const section = body.createEl("details", { cls: "od-section od-examples" });
     section.open = true;
-    section.createEl("summary", { cls: "od-section-title", text: "Example sentences" });
+    section.createEl("summary", { cls: "od-section-title", text: `Examples from ${store.source.name}` });
     const content = section.createDiv({ cls: "od-section-body" });
     if (examples.status === "searching") {
       content.createDiv({ cls: "od-muted", text: "Searching…" });
@@ -337,7 +342,7 @@ export class DictionaryView extends ItemView {
       const more = content.createEl("button", { cls: "od-show-all", text: "Show more sentences", attr: { type: "button" } });
       more.addEventListener("click", () => {
         more.disabled = true;
-        void this.loadExamples(current);
+        void this.loadExamples(current, store);
       });
     }
     const line = section.createDiv({ cls: "od-attribution", text: `${credit.attribution} ` });
@@ -350,7 +355,9 @@ export class DictionaryView extends ItemView {
     li.appendText(hit.text.slice(0, start));
     li.createEl("mark", { text: hit.text.slice(start, end) });
     li.appendText(hit.text.slice(end));
-    li.createEl("a", { cls: "od-source", text: hit.author, href: hit.source, attr: { "aria-label": `Sentence by ${hit.author} on Tatoeba` } });
+    for (const { text, href, label } of creditLinks(hit)) {
+      li.createEl("a", { cls: "od-source", text, href, attr: label === undefined ? {} : { "aria-label": label } });
+    }
   }
 
   private settingsButton(parent: HTMLElement, label: string): void {

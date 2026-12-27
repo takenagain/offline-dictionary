@@ -20,7 +20,7 @@ struct Rig {
 }
 
 fn rig(block: usize) -> Rig {
-    let pack = phrase_build::build(SENTENCES, SPEAKERS, "2026-12-26", block).unwrap();
+    let pack = phrase_build::build_tatoeba(SENTENCES, SPEAKERS, "2026-12-26", block).unwrap();
     let files: HashMap<_, _> = pack.files.into_iter().collect();
     Rig { engine: Engine::open(&files["manifest.json"], 0).unwrap(), files }
 }
@@ -115,14 +115,14 @@ fn gives_author_source_and_licence() {
     let (_, hits) = rig.page("time off", 1, 0).unwrap();
     assert_eq!((hits[0].author.as_str(), hits[0].source.as_str()), ("ann", "https://tatoeba.org/en/sentences/show/2"));
     let credit = &rig.engine.manifest().credit;
-    assert_eq!(credit.license, "CC BY 2.0 FR");
-    assert!(credit.license_url.starts_with("https://creativecommons.org/licenses/by/2.0/fr/"));
+    assert_eq!(credit.license.license, "CC BY 2.0 FR");
+    assert!(credit.license.license_url.starts_with("https://creativecommons.org/licenses/by/2.0/fr/"));
 }
 
 #[test]
 fn pages_are_bounded_and_follow_each_other() {
     let many: String = (0..120).map(|i| format!("{i}\teng\tThis is example number {i} of many.\tann\t\\N\t\\N\n")).collect();
-    let pack = phrase_build::build(&many, SPEAKERS, "2026-12-26", 500).unwrap();
+    let pack = phrase_build::build_tatoeba(&many, SPEAKERS, "2026-12-26", 500).unwrap();
     let files: HashMap<_, _> = pack.files.into_iter().collect();
     let mut rig = Rig { engine: Engine::open(&files["manifest.json"], 0).unwrap(), files };
     let mut seen = vec![];
@@ -140,7 +140,7 @@ fn pages_are_bounded_and_follow_each_other() {
 #[test]
 fn the_first_page_is_not_all_by_one_author() {
     let busy: String = (0..20).map(|i| format!("{i}\teng\tHere is my sentence number {i} again.\tann\t\\N\t\\N\n")).collect();
-    let pack = phrase_build::build(&(busy + "99\teng\tHere is my sentence number one only.\tbob\t\\N\t\\N\n"), SPEAKERS, "1", 500).unwrap();
+    let pack = phrase_build::build_tatoeba(&(busy + "99\teng\tHere is my sentence number one only.\tbob\t\\N\t\\N\n"), SPEAKERS, "1", 500).unwrap();
     let files: HashMap<_, _> = pack.files.into_iter().collect();
     let mut rig = Rig { engine: Engine::open(&files["manifest.json"], 0).unwrap(), files };
     let (_, hits) = rig.page("sentence number", 2, 0).unwrap();
@@ -160,7 +160,7 @@ fn refuses_a_question_that_is_empty_or_too_large() {
 #[test]
 fn refuses_damaged_and_foreign_blocks_and_still_answers() {
     let mut rig = rig(200);
-    let other = phrase_build::build(&SENTENCES.replace("quiet", "noisy"), SPEAKERS, "2027-01-02", 200).unwrap();
+    let other = phrase_build::build_tatoeba(&SENTENCES.replace("quiet", "noisy"), SPEAKERS, "2027-01-02", 200).unwrap();
     let other: HashMap<_, _> = other.files.into_iter().collect();
     let names: Vec<String> = rig.engine.manifest().blocks.keys().cloned().collect();
     let mut foreign = 0;
@@ -213,6 +213,50 @@ fn forgets_blocks_beyond_the_budget() {
 
 #[test]
 fn the_same_input_gives_the_same_pack() {
-    let build = || phrase_build::build(SENTENCES, SPEAKERS, "2026-12-26", 200).unwrap().files;
+    let build = || phrase_build::build_tatoeba(SENTENCES, SPEAKERS, "2026-12-26", 200).unwrap().files;
     assert!(build() == build());
+}
+
+const POSTS: &str = "\
+7\tCan I enjoy my time off before the project ends?\tCat\t70\tCC BY-SA 3.0
+7\tMy manager says that nobody may take time off now.\tCat\t70\tCC BY-SA 3.0
+9\tYou should ask for time off in writing next week.\tCat\t70\tCC BY-SA 4.0
+12\tPlease enjoy your long and quiet holiday by the sea!\tDan\t80\tCC BY-SA 4.0
+15\tMy manager says that nobody may take time off, now.\tDan\t80\tCC BY-SA 4.0
+";
+
+#[test]
+fn a_pack_with_author_pages_credits_each_sentence_on_its_own() {
+    let known = ["please enjoy your long and quiet holiday by the sea".to_string()].into();
+    let pack = phrase_build::build_workplace(POSTS, &known, "2024-04-06", 200).unwrap();
+    // One sentence is in the other pack already, and one has the same words as another.
+    assert_eq!(pack.manifest.sentences, 3);
+    let files: HashMap<_, _> = pack.files.into_iter().collect();
+    let mut rig = Rig { engine: Engine::open(&files["manifest.json"], 0).unwrap(), files };
+    let (total, hits) = rig.page("time off", 10, 0).unwrap();
+    let credits: Vec<_> = hits.iter().map(|h| (h.source.as_str(), h.license.as_ref().unwrap().license_url.as_str())).collect();
+    let (three, four) = ("https://creativecommons.org/licenses/by-sa/3.0/", "https://creativecommons.org/licenses/by-sa/4.0/");
+    let post = |n| format!("https://workplace.stackexchange.com/a/{n}");
+    assert_eq!((total, credits), (3, vec![(post(7).as_str(), three), (post(7).as_str(), three), (post(9).as_str(), four)]));
+    assert!(hits.iter().all(|h| h.author == "Cat" && h.profile.as_deref() == Some("https://workplace.stackexchange.com/users/70")));
+
+    // An author entry must fit the manifest: a licence that it lists, and a page only when there is an address for it.
+    let text = String::from_utf8(rig.files["manifest.json"].clone()).unwrap();
+    for (from, to) in [
+        ("\"authorUrl\":\"https://workplace.stackexchange.com/users/\",", ""),
+        ("https://workplace.stackexchange.com/users/", "javascript:"),
+        ("https://creativecommons.org/licenses/by-sa/4.0/", "http://example.com/"),
+    ] {
+        assert_ne!(text.replace(from, to), text);
+        assert!(Engine::open(text.replace(from, to).as_bytes(), 0).is_err(), "{to}");
+    }
+    let one_license = text.replace(",{\"license\":\"CC BY-SA 4.0\",\"licenseUrl\":\"https://creativecommons.org/licenses/by-sa/4.0/\"}", "");
+    assert_ne!(one_license, text);
+    assert!(Engine::open(one_license.as_bytes(), 0).unwrap().check("users.bin", &rig.files["users.bin"]).is_err());
+}
+
+#[test]
+fn a_post_without_a_known_licence_stops_the_build() {
+    let posts = POSTS.replace("CC BY-SA 3.0", "CC BY-SA 2.5");
+    assert!(phrase_build::build_workplace(&posts, &[].into(), "2024-04-06", 200).is_err());
 }

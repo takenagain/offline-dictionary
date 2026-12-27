@@ -1,0 +1,2 @@
+# Workplace Stack Exchange post numbers that stay out of the pack, one per line, with the reason after a space.
+# For authors who ask for it, and for posts that somebody reported: copied from elsewhere, offensive, or wrong.

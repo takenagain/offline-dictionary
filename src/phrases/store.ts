@@ -1,6 +1,6 @@
 import type { DataAdapter } from "obsidian";
 import { compareVersions } from "../install/catalogue";
-import { parsePhraseManifest, PHRASE_PACK_ID, type PhraseManifest } from "./format";
+import { parsePhraseManifest, type PhraseManifest, type PhraseSource } from "./format";
 import { PhrasePack, type PhraseAnswer } from "./pack";
 import type { PhraseZip } from "./zip";
 
@@ -10,7 +10,7 @@ const CACHE_BYTES = 2 * 1024 * 1024;
 
 export type PhraseStatus = "absent" | "incomplete" | "ready";
 
-// The phrase pack under <plugin folder>/phrases/tatoeba-en/<version>/. Dictionaries never depend on it.
+// One phrase pack, under <plugin folder>/phrases/<id>/<version>/. Dictionaries and other phrase packs never depend on it.
 // A version counts once its manifest and all of its files are there. The newest one that counts is used, so an
 // update that is interrupted, or still on its way through sync, leaves the version before it in use.
 export class PhraseStore {
@@ -21,13 +21,14 @@ export class PhraseStore {
   private idle: ReturnType<typeof setTimeout> | undefined;
 
   constructor(
+    readonly source: PhraseSource,
     private readonly adapter: DataAdapter,
     private readonly pluginDir: string,
     private readonly wasm: Uint8Array<ArrayBuffer>,
   ) {}
 
   get root(): string {
-    return `${this.pluginDir}/phrases/${PHRASE_PACK_ID}`;
+    return `${this.pluginDir}/phrases/${this.source.id}`;
   }
 
   async scan(): Promise<void> {
@@ -73,7 +74,8 @@ export class PhraseStore {
   // Checks every file, then writes the blocks, then the manifest, and only then removes other versions. When it stops
   // halfway the version in use stays in use, and the next try writes only what is missing.
   async install(zip: PhraseZip): Promise<void> {
-    const { version, blocks } = zip.manifest;
+    const { id, version, blocks } = zip.manifest;
+    if (id !== this.source.id) throw new Error(`this is not a pack of ${this.source.name}`);
     const pack = await PhrasePack.open(this.wasm, async (name) => zip.read(name), 0);
     try {
       for (const [i, name] of blocks.entries()) {
@@ -103,8 +105,7 @@ export class PhraseStore {
 
   async remove(): Promise<void> {
     this.close();
-    const folder = `${this.pluginDir}/phrases`;
-    if (await this.adapter.exists(folder)) await this.adapter.rmdir(folder, true);
+    if (await this.adapter.exists(this.root)) await this.adapter.rmdir(this.root, true);
     await this.scan();
   }
 
@@ -125,7 +126,7 @@ export class PhraseStore {
     if (!files.has("manifest.json")) return "absent";
     try {
       const manifest = parsePhraseManifest(await this.read(`${folder}/manifest.json`));
-      return manifest.version === basename(folder) && manifest.blocks.every((name) => files.has(name)) ? manifest : "incomplete";
+      return manifest.id === this.source.id && manifest.version === basename(folder) && manifest.blocks.every((name) => files.has(name)) ? manifest : "incomplete";
     } catch {
       return "incomplete";
     }

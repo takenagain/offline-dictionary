@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { zipSync } from "fflate";
@@ -7,14 +7,33 @@ import type { DataAdapter } from "obsidian";
 
 export const phraseWasm = new Uint8Array(readFileSync("src/phrases/wasm/phrase_bg.wasm"));
 
-// A small pack from the real builder. The sentences are invented.
-export function buildPhrasePack(version: string, extra: string[] = []): Record<string, Uint8Array> {
+type Files = Record<string, Uint8Array>;
+
+// Small packs from the real builder. The sentences are invented.
+export function buildPhrasePack(version: string, extra: string[] = []): Files {
+  const texts = ["Enjoy your time off.", "Did you enjoy your time off?", "They hope that you enjoy your.", ...extra];
+  const sentences = texts.map((t, i) => `${i + 1}\teng\t${t}\tann\t\\N\t\\N\n`).join("");
+  return build("tatoeba", version, { "s.tsv": sentences, "u.tsv": "eng\t5\tann\t\n" });
+}
+
+// Has one sentence of its own, and one that the given Tatoeba pack has too.
+export function buildWorkplacePack(version: string, tatoeba: Files): Files {
+  const posts = "7\tMay I ask for time off before the project ends?\tCat\t70\tCC BY-SA 3.0\n9\tEnjoy your time off!\tDan\t80\tCC BY-SA 4.0\n";
+  return build("workplace", version, { "posts.tsv": posts, tatoeba });
+}
+
+function build(kind: string, version: string, inputs: Record<string, string | Files>): Files {
   const dir = mkdtempSync(join(tmpdir(), "phrase-pack-"));
   try {
-    const texts = ["Enjoy your time off.", "Did you enjoy your time off?", "They hope that you enjoy your.", ...extra];
-    writeFileSync(join(dir, "s.tsv"), texts.map((t, i) => `${i + 1}\teng\t${t}\tann\t\\N\t\\N\n`).join(""));
-    writeFileSync(join(dir, "u.tsv"), "eng\t5\tann\t\n");
-    const args = [join(dir, "s.tsv"), join(dir, "u.tsv"), version, join(dir, "pack")];
+    for (const [name, content] of Object.entries(inputs)) {
+      if (typeof content === "string") {
+        writeFileSync(join(dir, name), content);
+      } else {
+        mkdirSync(join(dir, name));
+        for (const [file, bytes] of Object.entries(content)) writeFileSync(join(dir, name, file), bytes);
+      }
+    }
+    const args = [kind, ...Object.keys(inputs).map((name) => join(dir, name)), version, join(dir, "pack")];
     execFileSync("cargo", ["run", "--quiet", "--locked", "--release", "-p", "phrase-build", "--", ...args]);
     return Object.fromEntries(
       readdirSync(join(dir, "pack")).map((name) => [name, new Uint8Array(readFileSync(join(dir, "pack", name)))]),

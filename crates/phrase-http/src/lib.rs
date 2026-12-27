@@ -1,4 +1,4 @@
-//! `GET /v1/search?q=&limit=&offset=` and `GET /health` over one phrase pack.
+//! `GET /v1/search?q=&limit=&offset=&pack=` and `GET /health` over one or more phrase packs.
 
 use axum::{
     Json, Router,
@@ -17,11 +17,11 @@ use std::{
 };
 use tokio::sync::Semaphore;
 
-/// Searches that run at the same time. Each has its own engine.
+/// Searches that run at the same time. Every pack has an engine for each of them.
 const MAX_SEARCHES: usize = 4;
 /// Requests that may wait for an engine. The next one is turned away.
 const MAX_WAITING: usize = 32;
-/// Unpacked blocks that each engine keeps between searches.
+/// Unpacked blocks that stay in memory between searches, for each search that can run. The packs share it.
 const CACHE_BYTES: usize = 32 << 20;
 /// For one client: a steady rate, and how many requests may come at once.
 const PER_SECOND: NonZeroU32 = NonZeroU32::new(10).unwrap();
@@ -29,10 +29,16 @@ const BURST: NonZeroU32 = NonZeroU32::new(30).unwrap();
 /// Clients to remember before those that were quiet are forgotten.
 const MAX_CLIENTS: usize = 10_000;
 
-struct Service {
+struct Pack {
+    id: String,
     folder: PathBuf,
     engines: Mutex<Vec<Engine>>,
-    /// One permit for each engine.
+}
+
+struct Service {
+    /// The first one answers when a request names none.
+    packs: Vec<Pack>,
+    /// One permit for each search that can run.
     free: Arc<Semaphore>,
     /// One permit for each request that runs or waits.
     admitted: Arc<Semaphore>,
@@ -40,26 +46,39 @@ struct Service {
     behind_proxy: bool,
 }
 
-/// Checks the whole pack, then makes the service. With `behind_proxy`, a client is the last address in
+/// Checks every pack completely, then makes the service. With `behind_proxy`, a client is the last address in
 /// `X-Forwarded-For`, which is the one that the proxy itself wrote. Without a proxy anybody can write that header.
-pub fn service(folder: &Path, behind_proxy: bool) -> Result<Router, String> {
-    let manifest = read(folder, "manifest.json").map_err(|e| e.to_string())?;
-    let open = || Engine::open(&manifest, CACHE_BYTES).map_err(|e| e.to_string());
-    let engine = open()?;
-    for name in engine.manifest().blocks.keys() {
-        read(folder, name).and_then(|stored| engine.check(name, &stored)).map_err(|e| e.to_string())?;
-    }
+pub fn service(folders: &[PathBuf], behind_proxy: bool) -> Result<Router, String> {
     let count = std::thread::available_parallelism().map_or(1, |n| n.get()).min(MAX_SEARCHES);
-    let engines = (0..count).map(|_| open()).collect::<Result<_, _>>()?;
+    let mut packs: Vec<Pack> = vec![];
+    for folder in folders {
+        let pack = open(folder, count, CACHE_BYTES / folders.len()).map_err(|e| format!("{}: {e}", folder.display()))?;
+        if packs.iter().any(|p| p.id == pack.id) {
+            return Err(format!("{} is there twice", pack.id));
+        }
+        packs.push(pack);
+    }
+    if packs.is_empty() {
+        return Err("no pack was given".into());
+    }
     let service = Service {
-        folder: folder.into(),
-        engines: Mutex::new(engines),
+        packs,
         free: Arc::new(Semaphore::new(count)),
         admitted: Arc::new(Semaphore::new(count + MAX_WAITING)),
         clients: RateLimiter::keyed(Quota::per_second(PER_SECOND).allow_burst(BURST)),
         behind_proxy,
     };
     Ok(Router::new().route("/v1/search", get(search)).route("/health", get(|| async { "ok" })).with_state(Arc::new(service)))
+}
+
+fn open(folder: &Path, count: usize, cache: usize) -> Result<Pack, Error> {
+    let manifest = read(folder, "manifest.json")?;
+    let engine = Engine::open(&manifest, 0)?;
+    for name in engine.manifest().blocks.keys() {
+        engine.check(name, &read(folder, name)?)?;
+    }
+    let engines = (0..count).map(|_| Engine::open(&manifest, cache)).collect::<Result<_, _>>()?;
+    Ok(Pack { id: engine.manifest().id.clone(), folder: folder.into(), engines: Mutex::new(engines) })
 }
 
 #[derive(serde::Deserialize)]
@@ -69,6 +88,7 @@ struct Ask {
     limit: usize,
     #[serde(default)]
     offset: usize,
+    pack: Option<String>,
 }
 
 fn ten() -> usize {
@@ -119,9 +139,17 @@ impl Service {
     }
 
     fn answer(&self, ask: &Ask) -> Result<Step, Error> {
-        let engines = || self.engines.lock().unwrap_or_else(PoisonError::into_inner);
+        let pack = match &ask.pack {
+            None => self.packs.first(),
+            Some(id) => self.packs.iter().find(|p| p.id == *id),
+        };
+        let pack = pack.ok_or_else(|| {
+            let ids: Vec<&str> = self.packs.iter().map(|p| p.id.as_str()).collect();
+            Error::Query(format!("There is no such pack. Use {}.", ids.join(" or ")))
+        })?;
+        let engines = || pack.engines.lock().unwrap_or_else(PoisonError::into_inner);
         let mut engine = engines().pop().ok_or_else(|| Error::Pack("no engine is free".into()))?;
-        let step = run(&mut engine, &self.folder, ask);
+        let step = run(&mut engine, &pack.folder, ask);
         engines().push(engine);
         step
     }

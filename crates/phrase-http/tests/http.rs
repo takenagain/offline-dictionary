@@ -6,7 +6,7 @@ fn pack(name: &str) -> PathBuf {
     let folder = std::env::temp_dir().join(format!("phrase-http-{}-{name}", std::process::id()));
     fs::create_dir(&folder).unwrap();
     let sentences: String = (0..80).map(|i| format!("{i}\teng\tPlease enjoy your time off, number {i}.\tann\t\\N\t\\N\n")).collect();
-    for (file, bytes) in phrase_build::build(&sentences, "eng\t5\tann\t\n", "2026-12-26", 500).unwrap().files {
+    for (file, bytes) in phrase_build::build_tatoeba(&sentences, "eng\t5\tann\t\n", "2026-12-26", 500).unwrap().files {
         fs::write(folder.join(file), bytes).unwrap();
     }
     folder
@@ -26,7 +26,7 @@ async fn get(router: &Router, uri: &str) -> (StatusCode, Option<String>, serde_j
 #[tokio::test]
 async fn answers_with_bounded_pages_and_refuses_bad_questions() {
     let folder = pack("answers");
-    let router = from(&phrase_http::service(&folder, false).unwrap(), "192.0.2.1:1000");
+    let router = from(&phrase_http::service(&[folder.clone()], false).unwrap(), "192.0.2.1:1000");
     let (status, _, body) = get(&router, "/v1/search?q=enjoy%20your%20*").await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!((body["total"].as_u64(), body["hits"].as_array().unwrap().len()), (Some(80), 10));
@@ -48,7 +48,7 @@ async fn answers_with_bounded_pages_and_refuses_bad_questions() {
 #[tokio::test]
 async fn limits_each_client_on_its_own() {
     let folder = pack("limits");
-    let service = phrase_http::service(&folder, false).unwrap();
+    let service = phrase_http::service(&[folder.clone()], false).unwrap();
     let (one, two) = (from(&service, "192.0.2.1:1000"), from(&service, "192.0.2.2:1000"));
     let mut refused = None;
     for _ in 0..60 {
@@ -66,7 +66,7 @@ async fn limits_each_client_on_its_own() {
 #[tokio::test(flavor = "multi_thread")]
 async fn turns_requests_away_when_too_many_wait() {
     let folder = pack("busy");
-    let service = phrase_http::service(&folder, false).unwrap();
+    let service = phrase_http::service(&[folder.clone()], false).unwrap();
     // Every request comes from another client, so only the queue can refuse it.
     let requests: Vec<_> = (0..250)
         .map(|i| {
@@ -93,8 +93,36 @@ async fn does_not_start_with_a_damaged_pack() {
     let folder = pack("damaged");
     let block = fs::read(folder.join("s0.bin")).unwrap();
     fs::write(folder.join("s0.bin"), &block[..block.len() - 1]).unwrap();
-    assert!(phrase_http::service(&folder, false).is_err());
+    assert!(phrase_http::service(&[folder.clone()], false).is_err());
     fs::remove_file(folder.join("s0.bin")).unwrap();
-    assert!(phrase_http::service(&folder, false).is_err());
+    assert!(phrase_http::service(&[folder.clone()], false).is_err());
     fs::remove_dir_all(folder).unwrap();
+}
+
+#[tokio::test]
+async fn serves_several_packs_and_each_request_uses_one() {
+    let first = pack("first");
+    let second = std::env::temp_dir().join(format!("phrase-http-{}-second", std::process::id()));
+    fs::create_dir(&second).unwrap();
+    let posts = "7\tMay I take time off before the project ends?\tCat\t70\tCC BY-SA 3.0\n";
+    for (file, bytes) in phrase_build::build_workplace(posts, &[].into(), "2024-04-06", 500).unwrap().files {
+        fs::write(second.join(file), bytes).unwrap();
+    }
+    let router = from(&phrase_http::service(&[first.clone(), second.clone()], false).unwrap(), "192.0.2.1:1000");
+    for uri in ["/v1/search?q=time+off", "/v1/search?q=time+off&pack=tatoeba-en"] {
+        let (_, _, body) = get(&router, uri).await;
+        assert_eq!(body["total"], 80);
+        // These have one licence for the whole pack and no author pages.
+        assert!(body["hits"][0].get("profile").is_none() && body["hits"][0].get("license").is_none());
+    }
+    let (_, _, body) = get(&router, "/v1/search?q=time+off&pack=workplace-se").await;
+    assert_eq!((&body["total"], &body["hits"][0]["license"]), (&1.into(), &"CC BY-SA 3.0".into()));
+    assert_eq!(body["hits"][0]["profile"], "https://workplace.stackexchange.com/users/70");
+    let (status, _, body) = get(&router, "/v1/search?q=time+off&pack=other").await;
+    assert_eq!((status, &body["error"]), (StatusCode::BAD_REQUEST, &"There is no such pack. Use tatoeba-en or workplace-se.".into()));
+
+    assert!(phrase_http::service(&[first.clone(), first.clone()], false).is_err());
+    assert!(phrase_http::service(&[], false).is_err());
+    fs::remove_dir_all(first).unwrap();
+    fs::remove_dir_all(second).unwrap();
 }

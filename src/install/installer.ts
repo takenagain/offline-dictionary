@@ -4,7 +4,6 @@ import { checkPackZip, sha256Hex } from "./zip";
 import type { PackStore } from "../store";
 import type { PhraseStore } from "../phrases/store";
 import { openPhraseZip } from "../phrases/zip";
-import { PHRASE_PACK_ID } from "../phrases/format";
 
 export type InstallStage = "Downloading" | "Checking" | "Installing";
 
@@ -12,7 +11,7 @@ export type InstallStage = "Downloading" | "Checking" | "Installing";
 export class Installer {
   constructor(
     private readonly store: PackStore,
-    private readonly phrases: PhraseStore,
+    private readonly phrases: PhraseStore[],
   ) {}
 
   async fetchCatalogue(url: string): Promise<Catalogue> {
@@ -21,10 +20,10 @@ export class Installer {
     return parseCatalogue(res.json);
   }
 
-  // The phrase pack has its own list beside the catalogue: version 0.1.2 and older would show it as a dictionary.
-  async fetchPhraseEntry(catalogueUrl: string): Promise<CataloguePack | undefined> {
+  // Phrase packs have their own list beside the catalogue: version 0.1.2 and older would show them as dictionaries.
+  async fetchPhraseEntries(catalogueUrl: string): Promise<CataloguePack[]> {
     const list = await this.fetchCatalogue(new URL("phrases.json", catalogueUrl).href);
-    return list.packs.find((p) => p.id === PHRASE_PACK_ID);
+    return list.packs.filter((p) => this.phrases.some((store) => store.source.id === p.id));
   }
 
   async installPhrases(source: CataloguePack | File, stage: (s: InstallStage) => void): Promise<void> {
@@ -32,8 +31,11 @@ export class Installer {
     const bytes = "arrayBuffer" in source ? new Uint8Array(await source.arrayBuffer()) : await this.download(source, stage);
     stage("Checking");
     const zip = openPhraseZip(bytes);
+    const id = "sha256" in source ? source.id : zip.manifest.id;
+    const store = this.phrases.find((s) => s.source.id === id);
+    if (!store) throw new Error("this version of the plugin does not know that phrase pack");
     stage("Installing");
-    await this.phrases.install(zip);
+    await store.install(zip);
   }
 
   async installFromCatalogue(entry: CataloguePack, stage: (s: InstallStage) => void): Promise<void> {

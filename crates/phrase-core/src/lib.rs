@@ -6,10 +6,10 @@
 mod block;
 mod text;
 
-pub use block::{crc32, gzip_header, posting};
+pub use block::{Author, crc32, gunzip, gzip_header, posting, sentences};
 pub use text::tokens;
 
-use block::{Block, gunzip};
+use block::Block;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap};
 
@@ -28,6 +28,13 @@ const USERS: &str = "users.bin";
 #[serde(rename_all = "camelCase")]
 pub struct Credit {
     pub attribution: String,
+    #[serde(flatten)]
+    pub license: License,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct License {
     pub license: String,
     pub license_url: String,
 }
@@ -44,6 +51,12 @@ pub struct Manifest {
     pub credit: Credit,
     /// The page of a sentence is this address followed by its id.
     pub sentence_url: String,
+    /// Only when the source has author pages: the page is this address followed by the number of the author.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub author_url: Option<String>,
+    /// Only together with `author_url`: the licences of the sentences, when they differ. Each author entry names one.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub licenses: Vec<License>,
     pub sentences: u32,
     /// Size of all blocks as stored.
     pub bytes: u64,
@@ -63,6 +76,12 @@ pub struct Hit {
     /// Start and end of the match in UTF-16 units, as JavaScript counts them.
     pub range: [u32; 2],
     pub source: String,
+    /// The page of the author, when the source has such pages.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub profile: Option<String>,
+    /// The licence of this sentence, when it can differ from sentence to sentence. Otherwise that of `credit` holds.
+    #[serde(flatten)]
+    pub license: Option<License>,
 }
 
 #[derive(Serialize, Debug, PartialEq)]
@@ -127,7 +146,7 @@ impl Engine {
                 block::sentences(&bytes).is_some_and(|s| s.len() == (end - first) as usize)
             }
             b't' => Block::parse(&bytes).is_some_and(|b| b.is_sound(self.manifest.sentences)),
-            _ => block::users(&bytes).is_some(),
+            _ => block::users(&bytes).is_some_and(|authors| authors.iter().all(|a| self.credit(a).is_some())),
         };
         if sound { Ok(()) } else { Err(damaged(name)) }
     }
@@ -178,12 +197,15 @@ impl Engine {
                 let found = tokens(text);
                 let span = found.get(*start as usize..*start as usize + words.len())?;
                 let utf16 = |byte: usize| text[..byte].encode_utf16().count() as u32;
+                let (author, profile, license) = self.credit(users.get(*user as usize)?)?;
                 Some(Hit {
                     id: *id,
-                    author: users.get(*user as usize)?.to_string(),
+                    author,
                     text: text.to_string(),
                     range: [utf16(span.first()?.start), utf16(span.last()?.end)],
                     source: format!("{}{id}", self.manifest.sentence_url),
+                    profile,
+                    license,
                 })
             };
             hits.push(hit().ok_or_else(|| damaged(name))?);
@@ -232,6 +254,17 @@ impl Engine {
         }
         found.dedup_by_key(|(sentence, _)| *sentence);
         Ok(found)
+    }
+
+    /// `(name, profile, licence)`. None when the entry does not fit the manifest.
+    fn credit(&self, author: &Author) -> Option<(String, Option<String>, Option<License>)> {
+        match (author, &self.manifest.author_url) {
+            (Author::Name(name), None) => Some((name.clone(), None, None)),
+            (Author::Page(name, number, license), Some(url)) => {
+                Some((name.clone(), Some(format!("{url}{number}")), Some(self.manifest.licenses.get(*license)?.clone())))
+            }
+            _ => None,
+        }
     }
 
     fn unpack(&self, name: &str, stored: &[u8]) -> Result<Vec<u8>, Error> {
@@ -290,7 +323,11 @@ fn check_manifest(m: &Manifest) -> Result<(), String> {
     if !name(&m.id) || !name(&m.version) {
         return Err("the id or the version is not a valid folder name".into());
     }
-    if !m.sentence_url.starts_with("https://") || !m.credit.license_url.starts_with("https://") {
+    if m.author_url.is_some() == m.licenses.is_empty() {
+        return Err("authorUrl and licenses belong together".into());
+    }
+    let licenses = m.licenses.iter().chain([&m.credit.license]).map(|l| &l.license_url);
+    if ![&m.sentence_url].into_iter().chain(&m.author_url).chain(licenses).all(|url| url.starts_with("https://")) {
         return Err("a link does not start with https://".into());
     }
     let ascending = |v: &[u32]| v.first() == Some(&0) && v.windows(2).all(|w| w[0] < w[1]);

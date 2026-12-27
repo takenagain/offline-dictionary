@@ -10,6 +10,10 @@ export interface PhraseHit {
   // Start and end of the match in the text.
   range: [number, number];
   source: string;
+  // Only in a pack whose authors have a page and whose sentences can have different licences.
+  profile?: string;
+  license?: string;
+  licenseUrl?: string;
 }
 
 export interface PhraseCredit {
@@ -20,6 +24,23 @@ export interface PhraseCredit {
 
 export type PhraseAnswer = { total: number; hits: PhraseHit[]; credit: PhraseCredit } | { error: string };
 export type ReadFile = (name: string) => Promise<Uint8Array>;
+
+export interface CreditLink {
+  text: string;
+  href: string;
+  label?: string;
+}
+
+// The links that must stand beside a sentence. The licence of the whole pack stands below the list, see PhraseCredit.
+export function creditLinks({ author, source, profile, license, licenseUrl }: PhraseHit): CreditLink[] {
+  if (profile === undefined) return [{ text: author, href: source, label: `Sentence by ${author}` }];
+  const links: CreditLink[] = [
+    { text: author, href: profile, label: `Profile of ${author}` },
+    { text: "post", href: source, label: `The post by ${author}` },
+  ];
+  if (license !== undefined && licenseUrl !== undefined) links.push({ text: license, href: licenseUrl });
+  return links;
+}
 
 // iOS and iPadOS have no WebAssembly in Lockdown Mode.
 export class NoWebAssemblyError extends Error {}

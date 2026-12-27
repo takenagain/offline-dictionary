@@ -1,11 +1,17 @@
-//! Turns the Tatoeba export into a phrase pack. The same input always gives the same bytes.
+//! Turns the Tatoeba export, or sentences from Workplace Stack Exchange, into a phrase pack. The same input always gives the same bytes.
 
-use phrase_core::{Credit, Engine, FORMAT, Manifest, crc32, gzip_header, posting, tokens};
+use phrase_core::{Author, Credit, Engine, FORMAT, License, Manifest, crc32, gzip_header, posting, tokens};
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 /// Unpacked size at which a new block starts. Small, because mobile Obsidian copies every file several times.
 pub const BLOCK: usize = 256 * 1024;
-const BLOCKED: &str = include_str!("../blocked.txt");
+const BLOCKED_TATOEBA: &str = include_str!("../blocked-tatoeba.txt");
+const BLOCKED_WORKPLACE: &str = include_str!("../blocked-workplace.txt");
+/// The licences of Stack Exchange posts since April 2011. An older post would need another line here.
+const WORKPLACE_LICENSES: [(&str, &str); 2] = [
+    ("CC BY-SA 3.0", "https://creativecommons.org/licenses/by-sa/3.0/"),
+    ("CC BY-SA 4.0", "https://creativecommons.org/licenses/by-sa/4.0/"),
+];
 /// The level "native speaker" in the export of the languages that people speak.
 const NATIVE: &str = "5";
 /// How the export writes an empty field.
@@ -23,14 +29,65 @@ struct Row<'a> {
     score: usize,
     turn: usize,
     id: u32,
-    author: &'a str,
+    author: Author,
     text: &'a str,
     words: Vec<String>,
 }
 
 /// `sentences` is `eng_sentences_detailed.tsv` and `speakers` is `eng_user_languages.tsv`.
-pub fn build(sentences: &str, speakers: &str, version: &str, block: usize) -> Result<Pack, String> {
-    let rows = select(sentences, speakers)?;
+pub fn build_tatoeba(sentences: &str, speakers: &str, version: &str, block: usize) -> Result<Pack, String> {
+    let license = License {
+        license: "CC BY 2.0 FR".into(),
+        license_url: "https://creativecommons.org/licenses/by/2.0/fr/deed.en".into(),
+    };
+    let source = Source {
+        id: "tatoeba-en",
+        name: "Tatoeba (English)",
+        attribution: "Sentences from Tatoeba, by the authors named beside them. Selected, reordered and indexed.",
+        license,
+        sentence_url: "https://tatoeba.org/en/sentences/show/",
+        author_url: None,
+        licenses: vec![],
+    };
+    write(source, rank(tatoeba(sentences, speakers)), version, block)
+}
+
+/// `posts` comes from `tools/phrases/workplace.py`. `known` has the words of every sentence that the Tatoeba pack has,
+/// joined by spaces: those stay out, so that no sentence shows up twice with both packs installed.
+pub fn build_workplace(posts: &str, known: &HashSet<String>, version: &str, block: usize) -> Result<Pack, String> {
+    let license = License {
+        license: "CC BY-SA 3.0 or 4.0, as marked on each sentence".into(),
+        license_url: "https://stackoverflow.com/help/licensing".into(),
+    };
+    let source = Source {
+        id: "workplace-se",
+        name: "Workplace Stack Exchange",
+        attribution: "Sentences from Workplace Stack Exchange, by the authors named beside them. Selected, reordered and indexed.",
+        license,
+        sentence_url: "https://workplace.stackexchange.com/a/",
+        author_url: Some("https://workplace.stackexchange.com/users/".into()),
+        licenses: WORKPLACE_LICENSES.map(|(name, url)| License { license: name.into(), license_url: url.into() }).into(),
+    };
+    let mut rows = workplace(posts)?;
+    rows.retain(|r| !known.contains(&r.words.join(" ")));
+    write(source, rank(rows), version, block)
+}
+
+/// What the manifest says about a source.
+struct Source {
+    id: &'static str,
+    name: &'static str,
+    attribution: &'static str,
+    license: License,
+    sentence_url: &'static str,
+    author_url: Option<String>,
+    licenses: Vec<License>,
+}
+
+fn write(source: Source, rows: Vec<Row>, version: &str, block: usize) -> Result<Pack, String> {
+    if rows.is_empty() {
+        return Err("no sentence was selected; are these the right files?".into());
+    }
     let mut blocks = BTreeMap::new();
     let mut files = vec![];
     let mut store = |name: String, bytes: &[u8]| {
@@ -38,12 +95,12 @@ pub fn build(sentences: &str, speakers: &str, version: &str, block: usize) -> Re
         files.push((name, gzip(bytes)));
     };
 
-    let (mut users, mut user_numbers): (Vec<&str>, HashMap<&str, usize>) = (vec![], HashMap::new());
+    let (mut users, mut user_numbers): (Vec<&Author>, HashMap<&Author, usize>) = (vec![], HashMap::new());
     let mut index: BTreeMap<&str, (u32, Vec<u8>)> = BTreeMap::new();
     let (mut first_sentences, mut open, mut size) = (vec![], vec![], 0);
     for (number, row) in rows.iter().enumerate() {
-        let user = *user_numbers.entry(row.author).or_insert_with(|| {
-            users.push(row.author);
+        let user = *user_numbers.entry(&row.author).or_insert_with(|| {
+            users.push(&row.author);
             users.len() - 1
         });
         if open.is_empty() {
@@ -88,15 +145,13 @@ pub fn build(sentences: &str, speakers: &str, version: &str, block: usize) -> Re
 
     let manifest = Manifest {
         format: FORMAT,
-        id: "tatoeba-en".into(),
-        name: "Tatoeba (English)".into(),
+        id: source.id.into(),
+        name: source.name.into(),
         version: version.into(),
-        credit: Credit {
-            attribution: "Sentences from Tatoeba, by the authors named beside them. Selected, reordered and indexed.".into(),
-            license: "CC BY 2.0 FR".into(),
-            license_url: "https://creativecommons.org/licenses/by/2.0/fr/deed.en".into(),
-        },
-        sentence_url: "https://tatoeba.org/en/sentences/show/".into(),
+        credit: Credit { attribution: source.attribution.into(), license: source.license },
+        sentence_url: source.sentence_url.into(),
+        author_url: source.author_url,
+        licenses: source.licenses,
         sentences: rows.len() as u32,
         bytes: files.iter().map(|(_, b)| b.len() as u64).sum(),
         blocks,
@@ -118,8 +173,8 @@ impl Pack {
     }
 }
 
-/// Sentences that a self-declared native speaker owns, without repeats, best examples first.
-fn select<'a>(sentences: &'a str, speakers: &str) -> Result<Vec<Row<'a>>, String> {
+/// Sentences that a self-declared native speaker owns.
+fn tatoeba<'a>(sentences: &'a str, speakers: &str) -> Vec<Row<'a>> {
     let native: HashSet<&str> = speakers
         .lines()
         .filter_map(|line| {
@@ -128,9 +183,7 @@ fn select<'a>(sentences: &'a str, speakers: &str) -> Result<Vec<Row<'a>>, String
         })
         .filter(|name| !name.is_empty() && *name != EMPTY)
         .collect();
-    let blocked: HashSet<u32> = BLOCKED.lines().filter_map(|line| line.split(' ').next()?.parse().ok()).collect();
-
-    let mut seen = HashSet::new();
+    let blocked = numbers(BLOCKED_TATOEBA);
     let mut rows = vec![];
     for line in sentences.lines() {
         let mut fields = line.split('\t');
@@ -141,24 +194,57 @@ fn select<'a>(sentences: &'a str, speakers: &str) -> Result<Vec<Row<'a>>, String
         if !native.contains(author) || blocked.contains(&id) {
             continue;
         }
-        let words: Vec<String> = tokens(text).into_iter().map(|t| t.word).collect();
-        if words.is_empty() || !seen.insert(words.join(" ")) {
-            continue;
+        rows.push(row(id, text, Author::Name(author.into())));
+    }
+    rows
+}
+
+/// Each line has the number of the post, the sentence, the name and the number of its author, and its licence.
+fn workplace(posts: &str) -> Result<Vec<Row<'_>>, String> {
+    let blocked = numbers(BLOCKED_WORKPLACE);
+    let mut rows = vec![];
+    for line in posts.lines() {
+        let parse = || {
+            let [id, text, name, number, license] = line.split('\t').collect::<Vec<_>>().try_into().ok()?;
+            let license = WORKPLACE_LICENSES.iter().position(|(known, _)| *known == license)?;
+            Some((id.parse().ok()?, text, Author::Page(name.into(), number.parse().ok()?, license)))
+        };
+        let (id, text, author) = parse().ok_or_else(|| format!("this line cannot be credited: {line}"))?;
+        if !blocked.contains(&id) {
+            rows.push(row(id, text, author));
         }
-        rows.push(Row { score: score(&words), turn: 0, id, author, text, words });
     }
-    if rows.is_empty() {
-        return Err("no sentence was selected; are these the two English exports of Tatoeba?".into());
-    }
+    Ok(rows)
+}
+
+fn numbers(blocked: &str) -> HashSet<u32> {
+    blocked.lines().filter_map(|line| line.split(' ').next()?.parse().ok()).collect()
+}
+
+fn row(id: u32, text: &str, author: Author) -> Row<'_> {
+    let words: Vec<String> = tokens(text).into_iter().map(|t| t.word).collect();
+    Row { score: score(&words), turn: 0, id, author, text, words }
+}
+
+/// Without repeats, best examples first. Of two sentences with the same words, the first one stays.
+fn rank(mut rows: Vec<Row>) -> Vec<Row> {
+    let mut seen = HashSet::new();
+    rows.retain(|r| !r.words.is_empty() && seen.insert(r.words.join(" ")));
+    // Sentences of one post have the same number and stay in the order of the post.
     rows.sort_by_key(|r| (r.score, r.id));
-    let mut turns: HashMap<(usize, &str), usize> = HashMap::new();
+    let mut turns: HashMap<(usize, (String, u32)), usize> = HashMap::new();
     for row in &mut rows {
-        let turn = turns.entry((row.score, row.author)).or_default();
+        // The same person, whatever the licence.
+        let person = match &row.author {
+            Author::Name(name) => (name.clone(), 0),
+            Author::Page(_, number, _) => (String::new(), *number),
+        };
+        let turn = turns.entry((row.score, person)).or_default();
         row.turn = *turn;
         *turn += 1;
     }
     rows.sort_by_key(|r| (r.score, r.turn, r.id));
-    Ok(rows)
+    rows
 }
 
 /// 0 is best: 6 to 22 words, and not about Tom or Mary, who are in a quarter of all sentences.

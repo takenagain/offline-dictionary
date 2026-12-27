@@ -61,25 +61,31 @@ module.exports = class extends Plugin {
       return;
     }
     check("the view shows the example phrase", examples.includes("2 sentences") && examples.includes("Did you enjoy your time off?"));
+    await view.lookup("two weeks notice", null, "new");
+    await settled();
+    const credits = [...body().querySelectorAll(".od-examples a")].map((a) => a.href);
+    check("a sentence of Workplace links to its author, post and licence", ["https://workplace.stackexchange.com/users/", "https://workplace.stackexchange.com/a/", "https://creativecommons.org/licenses/by-sa/"].every((start) => credits.some((href) => href.startsWith(start))));
     const mark = body().querySelector(".od-examples mark");
-    check("the match is marked", mark?.textContent.toLowerCase() === "enjoy your time off");
+    check("the match is marked", /^two[ -]weeks'? notice$/i.test(mark?.textContent));
     const color = mark ? getComputedStyle(mark).backgroundColor : "none";
     check("the mark can be seen", !["none", "transparent", "rgba(0, 0, 0, 0)"].includes(color), color);
 
     const expected = JSON.parse(await this.app.vault.adapter.read(`${this.manifest.dir}/expected.json`));
+    const storeOf = (id) => plugin.phrases.find(({ source }) => source.id === id);
     const first = [], again = [];
     let same = 0;
-    for (const { question, answer } of expected) {
+    for (const { pack, question, answer } of expected) {
+      const store = storeOf(pack);
       // Starts the pack again, so that every file comes from storage.
-      plugin.phrases.close();
+      store.close();
       let start = performance.now();
-      const got = JSON.stringify(await plugin.phrases.search(...question));
+      const got = JSON.stringify(await store.search(...question));
       first.push(performance.now() - start);
       start = performance.now();
-      await plugin.phrases.search(...question);
+      await store.search(...question);
       again.push(performance.now() - start);
       if (got === answer) same++;
-      else check(`answer to ${JSON.stringify(question)}`, false, got.slice(0, 200));
+      else check(`answer of ${pack} to ${JSON.stringify(question)}`, false, got.slice(0, 200));
     }
     const span = (times) => `${Math.min(...times).toFixed(0)} to ${Math.max(...times).toFixed(0)} ms`;
     check("answers equal those of the HTTP service", same === expected.length, `${same} of ${expected.length}`);
@@ -87,8 +93,8 @@ module.exports = class extends Plugin {
 
     const words = "the of to and a in is it you that he was for on are with as his they be at one have this from".split(" ");
     const start = performance.now();
-    for (let i = 0; i < 300; i++) await plugin.phrases.search(`${words[(i * 7) % 25]} ${words[(i * 11) % 25]}`, 10, 0);
-    check("300 more searches", JSON.stringify(await plugin.phrases.search(...expected[0].question)) === expected[0].answer, `${((performance.now() - start) / 1000).toFixed(1)} s`);
+    for (let i = 0; i < 300; i++) await plugin.phrases[i % 2].search(`${words[(i * 7) % 25]} ${words[(i * 11) % 25]}`, 10, 0);
+    check("300 more searches", JSON.stringify(await storeOf(expected[0].pack).search(...expected[0].question)) === expected[0].answer, `${((performance.now() - start) / 1000).toFixed(1)} s`);
     await view.lookup("ran", null, "new");
     check("dictionary lookup afterwards", body().textContent.includes("move fast on foot"));
   }

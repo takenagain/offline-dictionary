@@ -1,5 +1,7 @@
 //! The stored blocks. Each is one gzip member. See docs/phrase-pack-format.md.
 
+use serde::{Deserialize, Serialize};
+
 /// No honest block is larger than this when unpacked. Stops a damaged or hostile file from filling memory.
 const MAX_BLOCK: usize = 8 << 20;
 
@@ -30,7 +32,17 @@ pub fn sentences(bytes: &[u8]) -> Option<Vec<(u32, u32, String)>> {
     serde_json::from_slice(bytes).ok()
 }
 
-pub fn users(bytes: &[u8]) -> Option<Vec<String>> {
+/// An author of `users.bin`.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Eq, Hash)]
+#[serde(untagged)]
+pub enum Author {
+    Name(String),
+    /// Name, number of the author's page, and place of the licence in `licenses`. An author whose sentences have two
+    /// licences has two entries.
+    Page(String, u32, usize),
+}
+
+pub fn users(bytes: &[u8]) -> Option<Vec<Author>> {
     serde_json::from_slice(bytes).ok()
 }
 

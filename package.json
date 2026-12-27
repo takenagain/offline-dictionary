@@ -11,7 +11,7 @@
     "build:wasm": "node scripts/build-wasm.mjs",
     "build": "npm run build:wasm && tsc --noEmit && node esbuild.config.mjs production",
     "build:phrases": "node tools/phrases/build-pack.mjs",
-    "build:web": "npm run build:wasm && node scripts/build-web.mjs dist/phrases/tatoeba-en",
+    "build:web": "npm run build:wasm && node scripts/build-web.mjs dist/phrases/tatoeba-en dist/phrases/workplace-se",
     "preview:web": "esbuild --servedir=dist/web --serve=127.0.0.1:4180",
     "lint": "eslint .",
     "test": "vitest run",

@@ -1,6 +1,6 @@
 # Phrase test
 
-This vault is for testing only. It has the new Offline Dictionary, 1.5 million example sentences and a test.
+This vault is for testing only. It has the new Offline Dictionary, 1.7 million example sentences from two sources and a test.
 
 1. Copy the whole folder `Phrase test vault` to the device.
    - **iPhone or iPad:** send `phrase-test-vault.zip` with AirDrop, tap it in Files to unpack it, and move the folder to **On My iPad → Obsidian**.

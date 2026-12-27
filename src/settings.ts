@@ -3,6 +3,7 @@ import type OfflineDictionaryPlugin from "./main";
 import { groupByLanguage, compareVersions, type CataloguePack } from "./install/catalogue";
 import type { InstallStage } from "./install/installer";
 import type { Pack } from "./pack/pack";
+import type { PhraseStore } from "./phrases/store";
 
 type Status = { stage: InstallStage } | { error: string };
 
@@ -32,35 +33,41 @@ export class DictionarySettingTab extends PluginSettingTab {
 
   private renderPhrases(el: HTMLElement): void {
     new Setting(el).setName("Example sentences").setHeading();
-    const { status, manifest } = this.plugin.phrases;
-    const entry = this.plugin.phraseEntry;
+    for (const store of this.plugin.phrases) this.renderPhraseSource(el, store);
+    const file = new Setting(el).setName("Install sentences from file").setDesc("Choose a .zip with sentences that you downloaded yourself.");
+    this.fileButton(el, file, (chosen) => void this.installPhrases("phrase-file", chosen));
+    this.renderStatus(file, "phrase-file");
+  }
+
+  private renderPhraseSource(el: HTMLElement, store: PhraseStore): void {
+    const { source, status, manifest } = store;
+    const entry = this.plugin.phraseEntries.find((e) => e.id === source.id);
     const newer = entry && (!manifest || compareVersions(entry.version, manifest.version) > 0) ? entry : undefined;
     const offer = newer ? `Version ${newer.version} is available, ${formatBytes(newer.zipBytes)}.` : "";
-    const setting = new Setting(el).setName(manifest?.name ?? "Tatoeba (English)");
+    const setting = new Setting(el).setName(source.name);
     if (manifest) {
       const parts = [`${manifest.sentences.toLocaleString()} sentences`, `version ${manifest.version}`, formatBytes(manifest.bytes), manifest.license];
       setting.setDesc([parts.join(" · "), offer].filter((x) => x !== "").join(". "));
     } else if (status === "incomplete") {
       setting.setDesc(["Still syncing or incomplete. Install it again if this stays.", offer].filter((x) => x !== "").join(" "));
     } else {
-      setting.setDesc(`Shows how a phrase is used, below its dictionary entries. ${offer || "Press Check for updates above to see if it can be downloaded."}`);
+      setting.setDesc(`${source.about} ${offer || "Press Check for updates above to see if it can be downloaded."}`);
     }
-    if (newer) setting.addButton((b) => b.setButtonText(manifest ? "Update" : "Install").setCta().onClick(() => void this.installPhrases(newer)));
-    this.fileButton(el, setting, (file) => void this.installPhrases(file));
+    if (newer) setting.addButton((b) => b.setButtonText(manifest ? "Update" : "Install").setCta().onClick(() => void this.installPhrases(source.id, newer)));
     if (status !== "absent") {
       setting.addButton((b) =>
         b.setButtonText("Remove").setWarning().onClick(async () => {
-          await this.plugin.phrases.remove();
+          await store.remove();
           this.plugin.refreshView();
           this.render();
         }),
       );
     }
-    this.renderStatus(setting, "phrases");
+    this.renderStatus(setting, source.id);
   }
 
-  private async installPhrases(source: CataloguePack | File): Promise<void> {
-    await this.run("phrases", "the example sentences", (stage) => this.plugin.installer.installPhrases(source, stage));
+  private async installPhrases(key: string, source: CataloguePack | File): Promise<void> {
+    await this.run(key, source.name, (stage) => this.plugin.installer.installPhrases(source, stage));
   }
 
   private renderInstalled(el: HTMLElement): void {

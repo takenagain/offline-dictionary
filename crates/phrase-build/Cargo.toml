@@ -1,6 +1,6 @@
 [package]
 name = "phrase-build"
-description = "Builds the Tatoeba English phrase pack"
+description = "Builds the phrase packs"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

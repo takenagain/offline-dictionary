@@ -11,7 +11,7 @@ Once a dictionary is installed, lookups work offline. The plugin works on deskto
 - **Look up a selection or a word:** run **Look up selection**. With no selection, it looks up the word under the cursor. The editor right-click menu also has `Look up "…"`.
 - **Search:** type in the search field at the top of the view. Suggestions appear as you type. Use the arrow keys and Enter to pick one, or Escape to close the list. A space and a hyphen are interchangeable while typing (`self loathing` finds `self-loathing`).
 - **Read an entry:** each enabled dictionary that has the word gets its own section, headed by its name, with numbered senses, labels, examples, and clickable synonym and antonym chips. Long sense lists show five senses and a "Show all" button. Each section ends with its attribution and licence.
-- **Example sentences:** with the example sentences installed, the bottom of the view shows how the phrase is used, with the phrase marked. Each sentence links to its page on Tatoeba and names its author. `*` stands for any one word: `enjoy your *`.
+- **Example sentences:** with the example sentences installed, the bottom of the view shows how the phrase is used, with the phrase marked. Each source has its own section, and each sentence names its author and links to the page it comes from. `*` stands for any one word: `enjoy your *`.
 - **Forms, spellings and derived words:** `ran` shows `ran: see run` followed by the entry for `run`. `favor` leads to `favour` in the same way, and `goodbye` to `good-bye` in the old dictionaries.
 - **Nothing found:** a phrase offers each of its words as a lookup. A single word offers nearby entries from a prefix search.
 - **History:** the back and forward arrows step through the words you looked up.
@@ -28,7 +28,7 @@ Open **Settings → Offline Dictionary**.
 - **Catalogue URL:** where the catalogue file is. The default is `https://github.com/takenagain/offline-dictionary/releases/download/dictionaries/catalog.json`.
 - **Check for updates weekly:** off by default. When on, the catalogue is downloaded at most once a week, when Obsidian starts.
 - **Install from file:** installs a dictionary `.zip` that you downloaded yourself.
-- **Example sentences:** installs, updates or removes the sentences. They are a separate download of 44 MB, and the dictionaries do not need them.
+- **Example sentences:** installs, updates or removes each of the two sources. They are separate downloads of 44 MB (Tatoeba) and 11.5 MB (Workplace Stack Exchange). Neither needs the other, and the dictionaries need neither.
 - **Look up highlighted text** and **Personal dictionary file** (default `Personal dictionary.md` in the vault root).
 
 Installing a dictionary replaces an older copy of the same dictionary. The new version is checked against the catalogue's SHA-256 checksum before anything is written, and the manifest must be valid. The files are written in one order: blocks first, then the manifest. A dictionary whose blocks are missing or damaged (for example while sync is still copying them) shows "Still syncing or incomplete" in its own section. The other dictionaries keep working.
@@ -61,7 +61,12 @@ The format is described in [docs/pack-format.md](docs/pack-format.md), so you ca
 
 ## Example sentences
 
-About 1.5 million English sentences from [Tatoeba](https://tatoeba.org/), CC BY 2.0 FR, written by volunteers who say that English is their native language. Read them as examples and not as rules.
+Two sources, each optional:
+
+- **[Tatoeba](https://tatoeba.org/):** about 1.5 million everyday sentences, CC BY 2.0 FR, written by volunteers who say that English is their native language.
+- **[Workplace Stack Exchange](https://workplace.stackexchange.com/):** about 185,000 sentences about work, from questions and answers with a score of 10 or more, up to April 2024. Each sentence links to its post, its author and its licence, CC BY-SA 3.0 or 4.0. Not all of the authors are native speakers.
+
+Read them as examples and not as rules.
 
 The search needs WebAssembly. An iPhone or iPad in Lockdown Mode has none; the view then says so, and the dictionaries work as always.
 
@@ -70,7 +75,7 @@ The same search also runs as a website and as an HTTP service. [docs/sentence-se
 ## Where the files live
 
 - **Dictionaries:** `.obsidian/plugins/offline-dictionary/dictionaries/<dictionary-id>/`, one folder per dictionary, holding `manifest.json` and compressed block files.
-- **Example sentences:** `.obsidian/plugins/offline-dictionary/phrases/tatoeba-en/<version>/`.
+- **Example sentences:** `.obsidian/plugins/offline-dictionary/phrases/<source>/<version>/`, one folder for each source.
 - **Settings, enabled flags and order:** `.obsidian/plugins/offline-dictionary/data.json`.
 - **Personal dictionary:** an ordinary Markdown note, `Personal dictionary.md` by default. You can edit it by hand. Your own text is kept as it is when the plugin saves or removes a word. Removing a word that has text you wrote asks first.
 
@@ -78,7 +83,7 @@ Because the dictionaries sit inside the plugin folder, a sync plugin that copies
 
 ## Licences of the data
 
-The plugin's code is MIT licensed (see `LICENSE`). The dictionaries are separate works, each under its own licence. Each dictionary's licence and attribution are shown in the settings and at the bottom of its section. Wiktionary-derived dictionaries are normally under CC BY-SA, so credit and share-alike apply. The example sentences are under CC BY 2.0 FR: name the author of a sentence that you reuse. The texts of the GNU licences of GCIDE and FOLDOC are in [docs/licences](docs/licences). Read the licence line of each dictionary before you redistribute it.
+The plugin's code is MIT licensed (see `LICENSE`). The dictionaries are separate works, each under its own licence. Each dictionary's licence and attribution are shown in the settings and at the bottom of its section. Wiktionary-derived dictionaries are normally under CC BY-SA, so credit and share-alike apply. The sentences of Tatoeba are under CC BY 2.0 FR: name the author of a sentence that you reuse. Those of Workplace Stack Exchange are under CC BY-SA 3.0 or 4.0, as marked on each: name the author, link the post and the licence, and share changed versions under the same licence. The texts of the GNU licences of GCIDE and FOLDOC are in [docs/licences](docs/licences). Read the licence line of each dictionary before you redistribute it.
 
 ## Limits
 

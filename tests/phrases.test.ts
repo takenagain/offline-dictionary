@@ -1,11 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { NoWebAssemblyError } from "../src/phrases/pack";
+import { PHRASE_SOURCES } from "../src/phrases/format";
+import { creditLinks, NoWebAssemblyError } from "../src/phrases/pack";
 import { PhraseStore } from "../src/phrases/store";
 import { openPhraseZip } from "../src/phrases/zip";
-import { buildPhrasePack, MemoryAdapter, phraseWasm, zipOf } from "./helpers/phrase-fixture";
+import { buildPhrasePack, buildWorkplacePack, MemoryAdapter, phraseWasm, zipOf } from "./helpers/phrase-fixture";
 
 const december = buildPhrasePack("2026-12-26");
 const january = buildPhrasePack("2027-01-02", ["Please enjoy your time off at the sea."]);
+const work = buildWorkplacePack("2024-04-06", december);
+const [tatoeba, workplace] = PHRASE_SOURCES;
 const ROOT = "plugin/phrases/tatoeba-en";
 
 let adapter: MemoryAdapter;
@@ -13,7 +16,7 @@ let store: PhraseStore;
 
 beforeEach(() => {
   adapter = new MemoryAdapter();
-  store = new PhraseStore(adapter.asDataAdapter(), "plugin", phraseWasm);
+  store = new PhraseStore(tatoeba, adapter.asDataAdapter(), "plugin", phraseWasm);
 });
 
 afterEach(() => {
@@ -70,7 +73,7 @@ describe("a phrase pack in the vault", () => {
     await install(december);
     const last = adapter.files.get(`${ROOT}/2026-12-26/s0.bin`)!;
     adapter.files.delete(`${ROOT}/2026-12-26/s0.bin`);
-    const other = new PhraseStore(adapter.asDataAdapter(), "plugin", phraseWasm);
+    const other = new PhraseStore(tatoeba, adapter.asDataAdapter(), "plugin", phraseWasm);
     await other.scan();
     expect(other.status).toBe("incomplete");
     adapter.files.set(`${ROOT}/2026-12-26/s0.bin`, last);
@@ -93,6 +96,50 @@ describe("a phrase pack in the vault", () => {
     await store.remove();
     expect(store.status).toBe("absent");
     expect(adapter.files.size).toBe(0);
+  });
+});
+
+describe("two sources", () => {
+  let second: PhraseStore;
+  beforeEach(() => {
+    second = new PhraseStore(workplace, adapter.asDataAdapter(), "plugin", phraseWasm);
+  });
+  afterEach(() => second.close());
+
+  it("answer at the same time, each from its own pack", async () => {
+    await install(december);
+    await second.install(openPhraseZip(zipOf(work)));
+    const ask = (): Promise<unknown> => Promise.all([store, second].map(async (s) => await s.search("time off", 10, 0)));
+    for (let i = 0; i < 3; i++) expect(await ask()).toMatchObject([{ total: 2 }, { total: 1 }]);
+  });
+
+  it("credit each sentence the way its licence asks", async () => {
+    await install(december);
+    await second.install(openPhraseZip(zipOf(work)));
+    const links = async (s: PhraseStore): Promise<string[][]> => {
+      const answer = await s.search("time off", 1, 0);
+      if ("error" in answer) throw new Error(answer.error);
+      return creditLinks(answer.hits[0]).map(({ text, href }) => [text, href]);
+    };
+    expect(await links(store)).toEqual([["ann", expect.stringMatching(/^https:\/\/tatoeba\.org\/en\/sentences\/show\/\d$/)]]);
+    expect(await links(second)).toEqual([
+      ["Cat", "https://workplace.stackexchange.com/users/70"],
+      ["post", "https://workplace.stackexchange.com/a/7"],
+      ["CC BY-SA 3.0", "https://creativecommons.org/licenses/by-sa/3.0/"],
+    ]);
+  });
+
+  it("do not need each other", async () => {
+    await second.install(openPhraseZip(zipOf(work)));
+    await store.scan();
+    expect([store.status, second.status]).toEqual(["absent", "ready"]);
+    await install(december);
+    await second.remove();
+    await store.scan();
+    expect([store.status, second.status]).toEqual(["ready", "absent"]);
+    expect(await total("time off")).toBe(2);
+    await expect(second.install(openPhraseZip(zipOf(december)))).rejects.toThrow(/not a pack of Workplace/);
+    expect(second.status).toBe("absent");
   });
 });
 
@@ -157,7 +204,7 @@ describe("without WebAssembly", () => {
     const fresh = await import("../src/phrases/store");
     const { NoWebAssemblyError: FreshError } = await import("../src/phrases/pack");
     await install(december);
-    const broken = new fresh.PhraseStore(adapter.asDataAdapter(), "plugin", new Uint8Array([1, 2, 3]));
+    const broken = new fresh.PhraseStore(tatoeba, adapter.asDataAdapter(), "plugin", new Uint8Array([1, 2, 3]));
     await broken.scan();
     await expect(broken.search("time off", 10, 0)).rejects.toThrow(FreshError);
   });

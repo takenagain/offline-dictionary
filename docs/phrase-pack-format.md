@@ -20,10 +20,12 @@ A search reads the manifest, one block for each word of the phrase, the sentence
 | Field | Meaning |
 |---|---|
 | `format` | `1` |
-| `id`, `name` | `tatoeba-en`, `Tatoeba (English)` |
+| `id`, `name` | `tatoeba-en`, `Tatoeba (English)`; or `workplace-se`, `Workplace Stack Exchange` |
 | `version` | date of the source export, `YYYY-MM-DD`; also the folder name |
 | `attribution`, `license`, `licenseUrl` | credit, returned with every answer |
 | `sentenceUrl` | the page of a sentence is this address followed by its id |
+| `authorUrl` | only when authors have a page: this address followed by the number in `users.bin` |
+| `licenses` | only together with `authorUrl`: `[{ "license", "licenseUrl" }, …]`, the licences that `users.bin` points to |
 | `sentences`, `bytes` | number of sentences, and size of all blocks as stored |
 | `blocks` | `{ "<file>": <CRC-32 of the unpacked bytes> }` |
 | `firstSentences` | number of the first sentence of each `s` block |
@@ -36,7 +38,7 @@ A change that an existing reader would misread needs a new `format` number. Read
 ## Blocks, unpacked
 
 - **`s`**: JSON, `[[id, author, text], …]`. `author` is a place in `users.bin`.
-- **`users.bin`**: JSON, `["name", …]`.
+- **`users.bin`**: JSON. In a pack without `authorUrl` it is `["name", …]`. In a pack with it, each entry is `["name", page number, place in licenses]`, so an author with sentences under two licences has two entries.
 - **`t`**: the length of the word list (4 bytes, little-endian), the word list as JSON `[[word, start, length], …]` sorted by UTF-8 bytes, then the postings. `start` counts from the end of the word list.
 
 A word's postings are pairs of variable-length integers (7 bits a byte, lowest first), in order of sentence and place:
@@ -63,4 +65,8 @@ A word is a run of letters and digits, with apostrophes inside it. Case, the kin
 
 ## Which sentences
 
-`crates/phrase-build` takes the English sentences that a self-declared native speaker owns, so each one has an author to credit. It drops repeats and the ids in `crates/phrase-build/blocked.txt`. Sentences of 6 to 22 words come first, those about Tom or Mary a little later, and authors take turns so that one of them does not fill the first page.
+Each source has its own pack, so that the credit and the licence of one never mix with the other.
+
+**Tatoeba.** `crates/phrase-build` takes the English sentences that a self-declared native speaker owns, so each one has an author to credit. It drops repeats and the ids in `crates/phrase-build/blocked-tatoeba.txt`. Sentences of 6 to 22 words come first, those about Tom or Mary a little later, and authors take turns so that one of them does not fill the first page.
+
+**Workplace Stack Exchange.** `tools/phrases/workplace.py` reads the public data dump. It takes questions and answers with a score of 10 or more, leaves out quotations, headings, tables and code, splits the rest into sentences, and keeps whole sentences of 6 to 22 words. It leaves out posts without an author to credit. `crates/phrase-build` then drops the posts in `crates/phrase-build/blocked-workplace.txt`, repeats, and every sentence whose words are already in the Tatoeba pack. The licence of a sentence is the one that the dump gives for its post: CC BY-SA 3.0 or 4.0.

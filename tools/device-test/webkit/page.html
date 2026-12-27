@@ -53,26 +53,29 @@ window.test = async () => {
 
     const dictionary = async () => JSON.stringify(await plugin.enabledPacks()[0].getRecord("run")).includes("move fast on foot");
     check("dictionary lookup", await dictionary());
-    check("the phrase pack is complete", plugin.phrases.status === "ready", plugin.phrases.status);
+    const storeOf = (id) => plugin.phrases.find(({ source }) => source.id === id);
+    const states = plugin.phrases.map(({ source, status }) => `${source.id} ${status}`).join(", ");
+    check("both phrase packs are complete", states === "tatoeba-en ready, workplace-se ready", states);
 
     const expected = JSON.parse(await read(".obsidian/plugins/phrase-device-test/expected.json"));
     if (typeof WebAssembly === "undefined") {
-      const message = await plugin.phrases.search(...expected[0].question).then(() => "an answer", (err) => err.message);
+      const message = await storeOf(expected[0].pack).search(...expected[0].question).then(() => "an answer", (err) => err.message);
       check("a phrase search says why it cannot work", message === "WebAssembly is not available", message);
     } else {
       const first = [], again = [];
       let same = 0;
-      for (const { question, answer } of expected) {
+      for (const { pack, question, answer } of expected) {
+        const store = storeOf(pack);
         // Starts the pack again, so that every file comes from storage.
-        plugin.phrases.close();
+        store.close();
         start = performance.now();
-        const got = JSON.stringify(await plugin.phrases.search(...question));
+        const got = JSON.stringify(await store.search(...question));
         first.push(performance.now() - start);
         start = performance.now();
-        await plugin.phrases.search(...question);
+        await store.search(...question);
         again.push(performance.now() - start);
         if (got === answer) same++;
-        else check(`answer to ${JSON.stringify(question)}`, false, got.slice(0, 200));
+        else check(`answer of ${pack} to ${JSON.stringify(question)}`, false, got.slice(0, 200));
       }
       const span = (times) => `${Math.min(...times).toFixed(0)} to ${Math.max(...times).toFixed(0)} ms`;
       check("answers equal those of the HTTP service", same === expected.length, `${same} of ${expected.length}; first ${span(first)}, repeat ${span(again)}`);
